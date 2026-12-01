@@ -230,6 +230,8 @@ test('entries keep the name and role a person had at the time', async () => {
         before: 'Product Manager',
         after: 'Accounting Head',
       },
+      // Leaving Product Manager takes its price book access with it.
+      { field: 'Price ID types', item: 'productmanager', before: 'PL', after: null },
     ]);
     // The account changed afterwards; its earlier entry did not.
     const again = await db.activityLog.findUniqueOrThrow({ where: { id: signIn.id } });

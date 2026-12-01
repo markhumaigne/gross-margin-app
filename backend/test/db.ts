@@ -13,6 +13,7 @@ import './db-schema';
 import './db-calculation';
 import './db-auth';
 import './db-accounts';
+import './db-product-accounts';
 import './db-pricing';
 import './db-activity';
 

@@ -25,7 +25,7 @@ test('transfer survives the one-holder index', async () => {
     const { accounts, repository } = service(db);
     const admin = (await repository.findById('u-1'))!;
     await accounts.transferAccountingHead(admin, 'u-4', 'product-manager');
-    const users = await accounts.list();
+    const users = await accounts.list(admin);
     assert.equal(users.find((u) => u.id === 'u-4')?.role, 'accounting-head');
     assert.equal(users.find((u) => u.id === 'u-2')?.role, 'product-manager');
   } finally {
@@ -74,7 +74,7 @@ test('domain refusals come back verbatim and change nothing', async () => {
         e.message ===
           'Transfer the Accounting Head role to another account before changing this role.',
     );
-    assert.deepEqual(await accounts.list(), seedAccounts());
+    assert.deepEqual(await accounts.list(admin), seedAccounts());
   } finally {
     await db.$disconnect();
   }
@@ -92,7 +92,7 @@ test('simultaneous adds both persist with distinct ids', async () => {
       role: 'product-manager' as const,
     });
     await Promise.all([accounts.add(admin, draft('first')), accounts.add(admin, draft('second'))]);
-    const users = await accounts.list();
+    const users = await accounts.list(admin);
     assert.equal(users.length, 7);
     assert.deepEqual(
       users.slice(5).map((u) => u.id),

@@ -1,6 +1,6 @@
-import { NO_ACCESS, PriceAccess } from './price-access';
+import { NO_ACCESS, PriceAccess, validateAccess } from './price-access';
 import { fail, ok, Result } from './result';
-import { AssignableRole, isProductStaff, Role } from './roles';
+import { AssignableRole, isProductStaff, PRODUCT_STAFF_ROLES, Role, ROLE_LABELS } from './roles';
 
 /** A user account as the browser sees it: never carries a password or hash. */
 export interface UserAccount {
@@ -16,11 +16,17 @@ export interface UserAccount {
   access: PriceAccess | null;
 }
 
+/** Who is making a change: rules check what this account may do to which accounts. */
+export type AccountActor = Pick<UserAccount, 'id' | 'role'>;
+
+export type AccountStatus = 'active' | 'inactive' | 'resigned';
+
 /** Fixed sign-in failure messages, shared by the API and its tests. */
 export const SIGN_IN_MESSAGES = {
   missing: 'Enter your username and password.',
   invalid: 'Invalid username or password.',
   inactive: 'This account is inactive. Contact an Admin.',
+  resigned: 'This account is closed because its owner resigned.',
 } as const;
 
 export interface NewUserDraft {
@@ -28,11 +34,35 @@ export interface NewUserDraft {
   displayName: string;
   password: string;
   role: Role;
+  /** Price book access for a Product Manager or Product Assistant; ignored for other roles. */
+  access?: PriceAccess;
 }
 
+/** Also what the API answers for an account the actor may not see. */
+export const ACCOUNT_NOT_FOUND = 'Account not found.';
+export const NAME_REQUIRED = 'Enter the name of the person who will use this account.';
 const USE_TRANSFER = 'Use "Transfer Accounting Head" to assign the Accounting Head role.';
+const USE_PRODUCT_HEAD_TRANSFER = 'Use "Transfer Product Head" to assign the Product Head role.';
 const LAST_ADMIN = 'At least one active Admin account is required.';
-const NOT_FOUND = 'Account not found.';
+const OWN_ADMIN = 'You cannot remove your own Admin role.';
+const RESIGNED = 'Resigned accounts cannot be changed.';
+const MAX_NAME = 100;
+
+const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[];
+const MANAGEABLE: Record<Role, readonly Role[]> = {
+  admin: ALL_ROLES,
+  'accounting-head': [],
+  'product-head': PRODUCT_STAFF_ROLES,
+  'product-manager': [],
+  'product-assistant': [],
+};
+const ASSIGNABLE: Record<Role, readonly AssignableRole[]> = {
+  admin: ['admin', 'product-manager', 'product-assistant'],
+  'accounting-head': [],
+  'product-head': PRODUCT_STAFF_ROLES,
+  'product-manager': [],
+  'product-assistant': [],
+};
 
 const sameUsername = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -48,19 +78,95 @@ function replace(
   return users.map((u) => (u.id === id ? { ...u, ...change } : u));
 }
 
+/** The access an account keeps (or starts with) in `role`: only staff carry access. */
+function accessFor(role: Role, current: PriceAccess | null): PriceAccess | null {
+  return isProductStaff(role) ? (current ?? NO_ACCESS) : null;
+}
+
+function checkName(name: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return NAME_REQUIRED;
+  if (trimmed.length > MAX_NAME) return `Name must be ${MAX_NAME} characters or fewer.`;
+  return null;
+}
+
+/** The roles whose accounts `role` may see and manage on User accounts. */
+export function manageableRoles(role: Role): readonly Role[] {
+  return MANAGEABLE[role];
+}
+
+/** The roles `role` may give an account directly (the heads are only ever transferred). */
+export function assignableRoles(role: Role): AssignableRole[] {
+  return [...ASSIGNABLE[role]];
+}
+
+export function canManageAccount(actor: AccountActor, target: Pick<UserAccount, 'role'>): boolean {
+  return MANAGEABLE[actor.role].includes(target.role);
+}
+
+/** The accounts the actor sees on User accounts. */
+export function visibleAccounts(actor: AccountActor, users: readonly UserAccount[]): UserAccount[] {
+  return users.filter((u) => canManageAccount(actor, u));
+}
+
+export function accountStatus(user: Pick<UserAccount, 'active' | 'resignedAt'>): AccountStatus {
+  if (user.resignedAt) return 'resigned';
+  return user.active ? 'active' : 'inactive';
+}
+
 export function accountingHead(users: readonly UserAccount[]): UserAccount | undefined {
   return users.find((u) => u.role === 'accounting-head');
 }
 
-export function addUser(users: readonly UserAccount[], draft: NewUserDraft): Result<UserAccount[]> {
+export function productHead(users: readonly UserAccount[]): UserAccount | undefined {
+  return users.find((u) => u.role === 'product-head');
+}
+
+/** The account the actor wants to change, if they may; otherwise "not found". */
+function target(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+): Result<UserAccount> {
+  const found = users.find((u) => u.id === targetId);
+  return found && canManageAccount(actor, found) ? ok(found) : fail(ACCOUNT_NOT_FOUND);
+}
+
+/** A changeable (not resigned) account the actor manages. */
+function changeable(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+): Result<UserAccount> {
+  const found = target(users, actor, targetId);
+  if (found.ok && found.value.resignedAt) return fail(RESIGNED);
+  return found;
+}
+
+export function addUser(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  draft: NewUserDraft,
+  priceIds: readonly string[],
+): Result<UserAccount[]> {
   const username = draft.username.trim();
   if (!/^[a-z0-9._-]{3,32}$/i.test(username))
     return fail('Username must be 3–32 letters, numbers, dots, dashes or underscores.');
   if (users.some((u) => sameUsername(u.username, username)))
     return fail(`Username "${username}" is already taken.`);
-  if (!draft.displayName.trim()) return fail('Display name is required.');
+  const nameProblem = checkName(draft.displayName);
+  if (nameProblem) return fail(nameProblem);
   if (draft.password.length < 8) return fail('Password must be at least 8 characters.');
   if (draft.role === 'accounting-head') return fail(USE_TRANSFER);
+  if (draft.role === 'product-head') return fail(USE_PRODUCT_HEAD_TRANSFER);
+  if (!ASSIGNABLE[actor.role].includes(draft.role))
+    return fail(`You cannot create ${ROLE_LABELS[draft.role]} accounts.`);
+  let access: PriceAccess | null = null;
+  if (isProductStaff(draft.role)) {
+    const checked = validateAccess(draft.access ?? NO_ACCESS, priceIds);
+    if (!checked.ok) return checked;
+    access = checked.value;
+  }
   const nextNumber = Math.max(0, ...users.map((u) => Number(u.id.replace(/^u-/, '')) || 0)) + 1;
   return ok([
     ...users,
@@ -71,63 +177,174 @@ export function addUser(users: readonly UserAccount[], draft: NewUserDraft): Res
       role: draft.role,
       active: true,
       resignedAt: null,
-      access: isProductStaff(draft.role) ? NO_ACCESS : null,
+      access,
     },
   ]);
 }
 
 export function changeRole(
   users: readonly UserAccount[],
-  actorId: string,
+  actor: AccountActor,
   targetId: string,
   role: Role,
 ): Result<UserAccount[]> {
-  const target = users.find((u) => u.id === targetId);
-  if (!target) return fail(NOT_FOUND);
+  const found = changeable(users, actor, targetId);
+  if (!found.ok) return found;
+  const account = found.value;
   if (role === 'accounting-head') return fail(USE_TRANSFER);
-  if (target.role === 'accounting-head')
+  if (role === 'product-head') return fail(USE_PRODUCT_HEAD_TRANSFER);
+  if (account.role === 'accounting-head')
     return fail('Transfer the Accounting Head role to another account before changing this role.');
-  if (target.role === role) return ok([...users]);
-  if (actorId === targetId && target.role === 'admin')
-    return fail('You cannot remove your own Admin role.');
-  const next = replace(users, targetId, { role });
+  if (account.role === 'product-head')
+    return fail('Transfer the Product Head role to another account before changing this role.');
+  if (!ASSIGNABLE[actor.role].includes(role))
+    return fail(`You cannot assign the ${ROLE_LABELS[role]} role.`);
+  if (account.role === role) return ok([...users]);
+  if (actor.id === targetId && account.role === 'admin') return fail(OWN_ADMIN);
+  const next = replace(users, targetId, { role, access: accessFor(role, account.access) });
+  if (activeAdmins(next) === 0) return fail(LAST_ADMIN);
+  return ok(next);
+}
+
+/** Shared by both heads: one holder, the previous one gets `previousHolderRole`. */
+function transferHead(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  newHolderId: string,
+  previousHolderRole: AssignableRole,
+  head: 'accounting-head' | 'product-head',
+): Result<UserAccount[]> {
+  const label = ROLE_LABELS[head];
+  const other = head === 'accounting-head' ? 'product-head' : 'accounting-head';
+  if (actor.role !== 'admin') return fail(`Only an Admin can transfer the ${label} role.`);
+  const holder = users.find((u) => u.id === newHolderId);
+  if (!holder) return fail(ACCOUNT_NOT_FOUND);
+  if (!holder.active) return fail(`Inactive accounts cannot become ${label}.`);
+  if (holder.role === head) return fail(`${holder.displayName} is already the ${label}.`);
+  if (holder.role === other)
+    return fail(`Transfer the ${ROLE_LABELS[other]} role before making this account ${label}.`);
+  if (newHolderId === actor.id) return fail(OWN_ADMIN);
+  const previous = users.find((u) => u.role === head);
+  let next = replace(users, newHolderId, { role: head, access: null });
+  if (previous)
+    next = replace(next, previous.id, {
+      role: previousHolderRole,
+      access: accessFor(previousHolderRole, null),
+    });
   if (activeAdmins(next) === 0) return fail(LAST_ADMIN);
   return ok(next);
 }
 
 export function transferAccountingHead(
   users: readonly UserAccount[],
-  actorId: string,
+  actor: AccountActor,
   newHolderId: string,
   previousHolderRole: AssignableRole,
 ): Result<UserAccount[]> {
-  const holder = users.find((u) => u.id === newHolderId);
-  if (!holder) return fail(NOT_FOUND);
-  if (!holder.active) return fail('Inactive accounts cannot become Accounting Head.');
-  if (holder.role === 'accounting-head')
-    return fail(`${holder.displayName} is already the Accounting Head.`);
-  if (newHolderId === actorId) return fail('You cannot remove your own Admin role.');
-  const previous = accountingHead(users);
-  let next = replace(users, newHolderId, { role: 'accounting-head' });
-  if (previous) next = replace(next, previous.id, { role: previousHolderRole });
-  if (activeAdmins(next) === 0) return fail(LAST_ADMIN);
-  return ok(next);
+  return transferHead(users, actor, newHolderId, previousHolderRole, 'accounting-head');
+}
+
+export function transferProductHead(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  newHolderId: string,
+  previousHolderRole: AssignableRole,
+): Result<UserAccount[]> {
+  return transferHead(users, actor, newHolderId, previousHolderRole, 'product-head');
 }
 
 export function setUserActive(
   users: readonly UserAccount[],
-  actorId: string,
+  actor: AccountActor,
   targetId: string,
   active: boolean,
 ): Result<UserAccount[]> {
-  const target = users.find((u) => u.id === targetId);
-  if (!target) return fail(NOT_FOUND);
+  const found = target(users, actor, targetId);
+  if (!found.ok) return found;
+  const account = found.value;
+  if (account.resignedAt)
+    return fail(
+      active
+        ? 'Resigned accounts cannot be reactivated. Create a new account for this person.'
+        : RESIGNED,
+    );
   if (!active) {
-    if (actorId === targetId) return fail('You cannot deactivate your own account.');
-    if (target.role === 'accounting-head')
+    if (actor.id === targetId) return fail('You cannot deactivate your own account.');
+    if (account.role === 'accounting-head')
       return fail('Transfer the Accounting Head role before deactivating this account.');
+    if (account.role === 'product-head')
+      return fail('Transfer the Product Head role before deactivating this account.');
   }
   const next = replace(users, targetId, { active });
   if (activeAdmins(next) === 0) return fail(LAST_ADMIN);
   return ok(next);
+}
+
+/**
+ * Closes a Product Manager or Product Assistant account for good: it can't sign in or be
+ * reactivated and loses its access, but stays listed with its name and history.
+ */
+export function resignUser(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+  now: Date,
+): Result<UserAccount[]> {
+  const found = target(users, actor, targetId);
+  if (!found.ok) return found;
+  const account = found.value;
+  if (!isProductStaff(account.role))
+    return fail('Only Product Manager and Product Assistant accounts can be marked Resigned.');
+  if (account.resignedAt) return fail(`${account.displayName} has already resigned.`);
+  return ok(
+    replace(users, targetId, {
+      active: false,
+      resignedAt: now.toISOString(),
+      access: NO_ACCESS,
+    }),
+  );
+}
+
+export function renameUser(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+  name: string,
+): Result<UserAccount[]> {
+  const found = changeable(users, actor, targetId);
+  if (!found.ok) return found;
+  const problem = checkName(name);
+  if (problem) return fail(problem);
+  return ok(replace(users, targetId, { displayName: name.trim() }));
+}
+
+/** Checks a password reset; the list itself doesn't change (the API stores the new hash). */
+export function checkPasswordReset(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+  password: string,
+): Result<UserAccount[]> {
+  const found = changeable(users, actor, targetId);
+  if (!found.ok) return found;
+  if (password.length < 8) return fail('Password must be at least 8 characters.');
+  return ok([...users]);
+}
+
+/** Replaces a Product Manager's or Product Assistant's price book access. */
+export function setAccess(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+  access: PriceAccess,
+  priceIds: readonly string[],
+): Result<UserAccount[]> {
+  const found = target(users, actor, targetId);
+  if (!found.ok) return found;
+  if (!isProductStaff(found.value.role))
+    return fail('Only Product Manager and Product Assistant accounts have price book access.');
+  if (found.value.resignedAt) return fail(RESIGNED);
+  const checked = validateAccess(access, priceIds);
+  if (!checked.ok) return checked;
+  return ok(replace(users, targetId, { access: checked.value }));
 }

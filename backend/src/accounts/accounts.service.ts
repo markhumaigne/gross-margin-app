@@ -1,20 +1,29 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import type { ActivityAction } from '../../../shared/domain/activity';
+import type { ActivityAction, ActivityChange } from '../../../shared/domain/activity';
+import { describeAccess, PriceAccess } from '../../../shared/domain/price-access';
 import type { Result } from '../../../shared/domain/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/domain/roles';
 import {
+  ACCOUNT_NOT_FOUND,
   addUser,
+  canManageAccount,
   changeRole,
+  checkPasswordReset,
   NewUserDraft,
+  renameUser,
+  resignUser,
+  setAccess,
   setUserActive,
   transferAccountingHead,
+  transferProductHead,
   UserAccount,
+  visibleAccounts,
 } from '../../../shared/domain/user-accounts';
 import { ActivityDraft, ActivityLogService, actorOf } from '../activity/activity-log.service';
-import { accountLabel, describeAccountChanges } from '../activity/describe';
+import { ACCESS_FIELDS, accountLabel, describeAccountChanges } from '../activity/describe';
 import { BCRYPT_COST } from '../database/seed';
-import { lock, TX_OPTIONS, USERS_LOCK } from '../database/locks';
+import { lock, PRICING_LOCK, TX_OPTIONS, USERS_LOCK } from '../database/locks';
 import { PrismaService } from '../database/prisma.service';
 import { AccountsRepository } from './accounts.repository';
 
@@ -26,13 +35,24 @@ interface AccountAction {
   summary: (users: readonly UserAccount[]) => string;
 }
 
-const usernameOf = (users: readonly UserAccount[], id: string): string =>
-  users.find((u) => u.id === id)?.username ?? id;
+interface MutateOptions {
+  newPasswordHash?: string;
+  passwordReset?: { id: string; hash: string };
+  /** Changes the account list can't show (a password reset). */
+  extraChanges?: (users: readonly UserAccount[]) => ActivityChange[];
+  /** Write no entry when nothing changed (saving the same access again). */
+  skipUnchanged?: boolean;
+}
 
-const labelOf = (users: readonly UserAccount[], id: string): string => {
-  const user = users.find((u) => u.id === id);
-  return user ? 'Account ' + accountLabel(user) : `Account ${id}`;
-};
+type Rule = (users: readonly UserAccount[], priceIds: readonly string[]) => Result<UserAccount[]>;
+
+const isAccessChange = (c: ActivityChange): boolean => ACCESS_FIELDS.includes(c.field);
+/** Price IDs granted or revoked, in the order of the changes. */
+const priceIdsOf = (changes: readonly ActivityChange[]): string[] => [
+  ...new Set(
+    changes.filter((c) => c.field === 'Price ID').map((c) => (c.before ?? c.after) as string),
+  ),
+];
 
 @Injectable()
 export class AccountsService {
@@ -42,8 +62,9 @@ export class AccountsService {
     private readonly activity: ActivityLogService,
   ) {}
 
-  list(): Promise<UserAccount[]> {
-    return this.accounts.list();
+  /** Admins see every account; the Product Head only their Product Managers and Assistants. */
+  async list(actor: UserAccount): Promise<UserAccount[]> {
+    return visibleAccounts(actor, await this.accounts.list());
   }
 
   async add(actor: UserAccount, draft: NewUserDraft): Promise<UserAccount[]> {
@@ -56,10 +77,10 @@ export class AccountsService {
         action: 'account.created',
         targets: () => [username],
         summary: () =>
-          `Account ${username} (${draft.displayName.trim()}), ${ROLE_LABELS[draft.role]}`,
+          `Account ${username} (${draft.displayName.trim()}), ${ROLE_LABELS[draft.role] ?? draft.role}`,
       },
-      (users) => addUser(users, draft),
-      passwordHash,
+      (users, priceIds) => addUser(users, actor, draft, priceIds),
+      { newPasswordHash: passwordHash },
     );
   }
 
@@ -68,10 +89,11 @@ export class AccountsService {
       actor,
       {
         action: 'account.role-changed',
-        targets: (users) => [usernameOf(users, targetId)],
-        summary: (users) => `${labelOf(users, targetId)} → ${ROLE_LABELS[role] ?? role}`,
+        targets: (users) => [this.usernameOf(actor, users, targetId)],
+        summary: (users) =>
+          `${this.labelOf(actor, users, targetId)} → ${ROLE_LABELS[role] ?? role}`,
       },
-      (users) => changeRole(users, actor.id, targetId, role),
+      (users) => changeRole(users, actor, targetId, role),
     );
   }
 
@@ -80,10 +102,77 @@ export class AccountsService {
       actor,
       {
         action: active ? 'account.activated' : 'account.deactivated',
-        targets: (users) => [usernameOf(users, targetId)],
-        summary: (users) => labelOf(users, targetId),
+        targets: (users) => [this.usernameOf(actor, users, targetId)],
+        summary: (users) => this.labelOf(actor, users, targetId),
       },
-      (users) => setUserActive(users, actor.id, targetId, active),
+      (users) => setUserActive(users, actor, targetId, active),
+    );
+  }
+
+  resign(actor: UserAccount, targetId: string): Promise<UserAccount[]> {
+    const now = new Date();
+    return this.mutate(
+      actor,
+      {
+        action: 'account.resigned',
+        targets: (users) => [this.usernameOf(actor, users, targetId)],
+        summary: (users) => `${this.labelOf(actor, users, targetId)} resigned`,
+      },
+      (users) => resignUser(users, actor, targetId, now),
+    );
+  }
+
+  rename(actor: UserAccount, targetId: string, name: string): Promise<UserAccount[]> {
+    return this.mutate(
+      actor,
+      {
+        action: 'account.renamed',
+        targets: (users) => [this.usernameOf(actor, users, targetId)],
+        summary: (users) => `${this.labelOf(actor, users, targetId)} → ${name.trim()}`,
+      },
+      (users) => renameUser(users, actor, targetId, name),
+    );
+  }
+
+  async resetPassword(
+    actor: UserAccount,
+    targetId: string,
+    password: string,
+  ): Promise<UserAccount[]> {
+    // Hashed before the transaction opens, as for a new account.
+    const hash = await bcrypt.hash(password, BCRYPT_COST);
+    return this.mutate(
+      actor,
+      {
+        action: 'account.password-reset',
+        targets: (users) => [this.usernameOf(actor, users, targetId)],
+        summary: (users) => `${this.labelOf(actor, users, targetId)}: password reset`,
+      },
+      (users) => checkPasswordReset(users, actor, targetId, password),
+      {
+        passwordReset: { id: targetId, hash },
+        extraChanges: (users) => [
+          {
+            field: 'Password',
+            item: this.usernameOf(actor, users, targetId),
+            before: null,
+            after: 'Reset',
+          },
+        ],
+      },
+    );
+  }
+
+  setAccess(actor: UserAccount, targetId: string, access: PriceAccess): Promise<UserAccount[]> {
+    return this.mutate(
+      actor,
+      {
+        action: 'account.access-changed',
+        targets: (users) => [this.usernameOf(actor, users, targetId)],
+        summary: (users) => `${this.labelOf(actor, users, targetId)}: ${describeAccess(access)}`,
+      },
+      (users, priceIds) => setAccess(users, actor, targetId, access, priceIds),
+      { skipUnchanged: true },
     );
   }
 
@@ -92,31 +181,69 @@ export class AccountsService {
     newHolderId: string,
     previousHolderRole: AssignableRole,
   ): Promise<UserAccount[]> {
+    return this.transfer(actor, newHolderId, previousHolderRole, 'accounting-head');
+  }
+
+  transferProductHead(
+    actor: UserAccount,
+    newHolderId: string,
+    previousHolderRole: AssignableRole,
+  ): Promise<UserAccount[]> {
+    return this.transfer(actor, newHolderId, previousHolderRole, 'product-head');
+  }
+
+  private transfer(
+    actor: UserAccount,
+    newHolderId: string,
+    previousHolderRole: AssignableRole,
+    head: 'accounting-head' | 'product-head',
+  ): Promise<UserAccount[]> {
+    const rule = head === 'accounting-head' ? transferAccountingHead : transferProductHead;
     return this.mutate(
       actor,
       {
-        action: 'account.accounting-head-transferred',
+        action:
+          head === 'accounting-head'
+            ? 'account.accounting-head-transferred'
+            : 'account.product-head-transferred',
         targets: (users) => {
-          const previous = users.find((u) => u.role === 'accounting-head');
-          return [usernameOf(users, newHolderId), ...(previous ? [previous.username] : [])];
+          const previous = users.find((u) => u.role === head);
+          return [
+            this.usernameOf(actor, users, newHolderId),
+            ...(previous ? [previous.username] : []),
+          ];
         },
         summary: (users) =>
-          `${labelOf(users, newHolderId)} becomes Accounting Head; the previous holder becomes ` +
-          ROLE_LABELS[previousHolderRole],
+          `${this.labelOf(actor, users, newHolderId)} becomes ${ROLE_LABELS[head]}; the previous ` +
+          `holder becomes ${ROLE_LABELS[previousHolderRole] ?? previousHolderRole}`,
       },
-      (users) => transferAccountingHead(users, actor.id, newHolderId, previousHolderRole),
+      (users) => rule(users, actor, newHolderId, previousHolderRole),
     );
   }
 
+  /** An account's username, or only its id when the actor may not see that account. */
+  private usernameOf(actor: UserAccount, users: readonly UserAccount[], id: string): string {
+    const user = users.find((u) => u.id === id);
+    return user && canManageAccount(actor, user) ? user.username : id;
+  }
+
+  private labelOf(actor: UserAccount, users: readonly UserAccount[], id: string): string {
+    const user = users.find((u) => u.id === id);
+    return user && canManageAccount(actor, user)
+      ? 'Account ' + accountLabel(user)
+      : `Account ${id}`;
+  }
+
   /**
-   * Applies a domain change to the stored accounts under the users lock, and logs it in the same
-   * transaction. A refusal changes nothing and is logged on its own.
+   * Applies a domain change to the stored accounts under the users lock (and the pricing lock,
+   * because grants decide what price book writes may do), and logs it in the same transaction. A
+   * refusal changes nothing and is logged on its own.
    */
   private async mutate(
     actor: UserAccount,
     what: AccountAction,
-    change: (users: readonly UserAccount[]) => Result<UserAccount[]>,
-    newPasswordHash?: string,
+    change: Rule,
+    options: MutateOptions = {},
   ): Promise<UserAccount[]> {
     let seen: readonly UserAccount[] = [];
     const entry = (users: readonly UserAccount[]): ActivityDraft => ({
@@ -128,21 +255,50 @@ export class AccountsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lock(tx, USERS_LOCK);
+        await lock(tx, PRICING_LOCK);
         const before = await this.accounts.list(tx);
         seen = before;
-        const result = change(before);
-        if (!result.ok) throw new BadRequestException(result.error);
-        await this.accounts.apply(tx, before, result.value, newPasswordHash);
-        await this.activity.record(
-          { ...entry(before), changes: describeAccountChanges(before, result.value) },
-          tx,
-        );
-        return this.accounts.list(tx);
+        const priceIds = (await tx.priceBook.findMany({ select: { id: true } })).map((b) => b.id);
+        const result = change(before, priceIds);
+        if (!result.ok)
+          throw result.error === ACCOUNT_NOT_FOUND
+            ? new NotFoundException(result.error)
+            : new BadRequestException(result.error);
+        const changes = [
+          ...describeAccountChanges(before, result.value),
+          ...(options.extraChanges?.(before) ?? []),
+        ];
+        if (options.skipUnchanged && changes.length === 0) return visibleAccounts(actor, before);
+        await this.accounts.apply(tx, before, result.value, options);
+        await this.activity.record(this.entries(entry(before), changes), tx);
+        return visibleAccounts(actor, await this.accounts.list(tx));
       }, TX_OPTIONS);
     } catch (error) {
-      if (error instanceof BadRequestException)
+      if (error instanceof HttpException && error.getStatus() < 500)
         await this.activity.record({ ...entry(seen), result: 'refused', reason: error.message });
       throw error;
     }
+  }
+
+  /**
+   * The entries of one change. Creating an account with access writes the access as its own
+   * "access changed" entry, so filtering by that action finds every grant. Price IDs granted or
+   * revoked are targets, so filtering by a Price ID finds who got or lost it.
+   */
+  private entries(main: ActivityDraft, changes: ActivityChange[]): ActivityDraft[] {
+    if (main.action !== 'account.created' || !changes.some(isAccessChange))
+      return [{ ...main, targets: [...main.targets, ...priceIdsOf(changes)], changes }];
+    const access = changes.filter(isAccessChange);
+    const username = main.targets[0];
+    return [
+      { ...main, changes: changes.filter((c) => !isAccessChange(c)) },
+      {
+        ...main,
+        action: 'account.access-changed',
+        targets: [username, ...priceIdsOf(access)],
+        summary: `Access for ${username} on creation`,
+        changes: access,
+      },
+    ];
   }
 }

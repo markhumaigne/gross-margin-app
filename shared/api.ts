@@ -1,3 +1,4 @@
+import type { PriceAccess } from './domain/price-access';
 import type { AssignableRole, Role } from './domain/roles';
 import type { BookImportSummary } from './domain/price-book-import';
 import type { PriceBook, PriceBookDraft, PricingSnapshot } from './domain/price-books';
@@ -26,6 +27,18 @@ export interface TransferAccountingHeadRequest {
   newHolderId: string;
   previousHolderRole: AssignableRole;
 }
+
+export type TransferProductHeadRequest = TransferAccountingHeadRequest;
+
+export interface RenameRequest {
+  displayName: string;
+}
+
+export interface ResetPasswordRequest {
+  password: string;
+}
+
+export type SetAccessRequest = PriceAccess;
 
 export interface SavePriceBookRequest {
   draft: PriceBookDraft;
