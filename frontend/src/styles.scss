@@ -2050,6 +2050,118 @@ tbody tr.review-row:hover > th.row-id {
   font-size: 12px;
   color: var(--ink-3);
 }
+td .role-hint {
+  display: block;
+  margin-top: 4px;
+}
+
+/* ---- Price book access (Product Managers and Product Assistants) -------- */
+.access-field {
+  grid-column: 1 / -1;
+}
+.access-field h3 {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.access-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+}
+.access-picker fieldset {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+  min-width: 0;
+}
+.access-picker legend {
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0 6px;
+}
+.access-picker .subtle {
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+.access-types {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.access-chosen {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.access-chosen li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--brand-wash);
+  border-radius: var(--radius-sm);
+  padding: 2px 4px 2px 8px;
+  font-size: 12.5px;
+}
+.access-chosen li span {
+  color: var(--ink-3);
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.access-search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.access-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule-soft);
+}
+.access-row {
+  display: grid !important;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 13px;
+}
+.access-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.access-row small {
+  color: var(--ink-3);
+}
+.account-dialog {
+  width: min(820px, calc(100vw - 32px));
+}
+.account-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 18px var(--pad) 0;
+}
+.account-dialog-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.account-dialog-body .modal-footer {
+  margin: 4px calc(-1 * var(--pad)) 0;
+}
+@media (max-width: 720px) {
+  .access-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .inline-select {
   padding-top: 5px !important;
   padding-bottom: 5px !important;

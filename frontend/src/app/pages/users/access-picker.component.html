@@ -1,0 +1,69 @@
+<div class="access-picker">
+  <fieldset>
+    <legend>Price ID types</legend>
+    <p class="subtle">Every price book of a checked type, including ones added later.</p>
+    <div class="access-types">
+      @for (type of types; track type) {
+        <label class="checkbox-label">
+          <input
+            type="checkbox"
+            [checked]="value().types.includes(type)"
+            [attr.aria-label]="type + ' · ' + labels[type]"
+            (change)="toggleType(type, $event)"
+          />
+          <strong>{{ type }}</strong> {{ labels[type] }}
+        </label>
+      }
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Specific Price IDs</legend>
+    @if (chosen().length) {
+      <ul class="access-chosen" aria-label="Chosen Price IDs">
+        @for (book of chosen(); track book.id) {
+          <li>
+            <strong>{{ book.id }}</strong>
+            @if (book.name) {
+              <span>{{ book.name }}</span>
+            }
+            <button
+              type="button"
+              class="delete-button"
+              [attr.aria-label]="'Remove ' + book.id"
+              (click)="toggleId(book.id, false)"
+            >
+              ×
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="subtle">No specific Price IDs chosen.</p>
+    }
+    <input
+      type="search"
+      class="access-search"
+      placeholder="Search Price ID or name"
+      aria-label="Search price books to grant"
+      [value]="query()"
+      (input)="setQuery($event)"
+    />
+    <div class="access-list" role="group" aria-label="Price books">
+      @for (book of matches(); track book.id) {
+        <label class="checkbox-label access-row">
+          <input
+            type="checkbox"
+            [checked]="value().priceIds.includes(book.id)"
+            [attr.aria-label]="'Grant ' + book.id"
+            (change)="checkId(book.id, $event)"
+          />
+          <strong>{{ book.id }}</strong>
+          <span>{{ book.name }}</span>
+          <small>{{ book.active ? 'Active' : 'Inactive' }}</small>
+        </label>
+      } @empty {
+        <p class="subtle">No price books match.</p>
+      }
+    </div>
+  </fieldset>
+</div>

@@ -3,6 +3,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 import { DecimalPipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { ActivatedRoute } from '@angular/router';
 import { ActivityLogService } from '../../core/activity-log.service';
 import { AuthService } from '../../core/auth.service';
 import {
@@ -107,9 +108,20 @@ export class ActivityComponent {
   private applied: ActivityFilter = {};
 
   constructor() {
+    // "Activity" on User accounts opens this page for one person: /activity?person=<username>.
+    const person = inject(ActivatedRoute).snapshot.queryParamMap.get('person')?.trim() ?? '';
+    if (person) {
+      this.filterForm.patchValue({ person });
+      this.applied = { person };
+    }
     void this.load(1);
     void this.log.people().then((result) => {
-      if (result.ok) this.people.set(result.value);
+      if (!result.ok) return;
+      // Someone with no entries yet is still a valid filter; keep them selectable.
+      const known = result.value.some((p) => p.username.toLowerCase() === person.toLowerCase());
+      this.people.set(
+        person && !known ? [...result.value, { username: person, name: '' }] : result.value,
+      );
     });
   }
 

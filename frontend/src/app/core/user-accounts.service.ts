@@ -3,22 +3,38 @@ import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import type {
   ChangeRoleRequest,
+  RenameRequest,
+  ResetPasswordRequest,
+  SetAccessRequest,
   SetActiveRequest,
   TransferAccountingHeadRequest,
+  TransferProductHeadRequest,
 } from '../../../../shared/api';
+import type { PriceAccess } from '../../../../shared/domain/price-access';
 import { Result } from '../../../../shared/domain/result';
 import { AssignableRole, Role } from '../../../../shared/domain/roles';
-import { accountingHead, NewUserDraft, UserAccount } from '../../../../shared/domain/user-accounts';
+import {
+  accountingHead,
+  NewUserDraft,
+  productHead,
+  UserAccount,
+} from '../../../../shared/domain/user-accounts';
 import { apiResult } from './api-result';
 import { AuthService } from './auth.service';
 
-/** User accounts as stored by the API; the list is empty whenever nobody is signed in. */
+const userUrl = (id: string, action: string) => `/api/users/${encodeURIComponent(id)}/${action}`;
+
+/**
+ * The user accounts the signed-in person manages, as stored by the API: every account for an
+ * Admin, Product Managers and Product Assistants for the Product Head. Empty when signed out.
+ */
 @Injectable({ providedIn: 'root' })
 export class UserAccountsService {
   private readonly http = inject(HttpClient);
   private readonly store = signal<readonly UserAccount[]>([]);
   readonly users = this.store.asReadonly();
   readonly accountingHead = computed(() => accountingHead(this.store()));
+  readonly productHead = computed(() => productHead(this.store()));
 
   constructor() {
     const auth = inject(AuthService);
@@ -37,9 +53,7 @@ export class UserAccountsService {
 
   changeRole(targetId: string, role: Role): Promise<Result<UserAccount[]>> {
     const body: ChangeRoleRequest = { role };
-    return this.settle(
-      this.http.patch<UserAccount[]>(`/api/users/${encodeURIComponent(targetId)}/role`, body),
-    );
+    return this.settle(this.http.patch<UserAccount[]>(userUrl(targetId, 'role'), body));
   }
 
   transferAccountingHead(
@@ -50,11 +64,36 @@ export class UserAccountsService {
     return this.settle(this.http.post<UserAccount[]>('/api/users/accounting-head', body));
   }
 
+  transferProductHead(
+    newHolderId: string,
+    previousHolderRole: AssignableRole,
+  ): Promise<Result<UserAccount[]>> {
+    const body: TransferProductHeadRequest = { newHolderId, previousHolderRole };
+    return this.settle(this.http.post<UserAccount[]>('/api/users/product-head', body));
+  }
+
   setActive(targetId: string, active: boolean): Promise<Result<UserAccount[]>> {
     const body: SetActiveRequest = { active };
-    return this.settle(
-      this.http.patch<UserAccount[]>(`/api/users/${encodeURIComponent(targetId)}/active`, body),
-    );
+    return this.settle(this.http.patch<UserAccount[]>(userUrl(targetId, 'active'), body));
+  }
+
+  rename(targetId: string, displayName: string): Promise<Result<UserAccount[]>> {
+    const body: RenameRequest = { displayName };
+    return this.settle(this.http.patch<UserAccount[]>(userUrl(targetId, 'name'), body));
+  }
+
+  resetPassword(targetId: string, password: string): Promise<Result<UserAccount[]>> {
+    const body: ResetPasswordRequest = { password };
+    return this.settle(this.http.post<UserAccount[]>(userUrl(targetId, 'password'), body));
+  }
+
+  resign(targetId: string): Promise<Result<UserAccount[]>> {
+    return this.settle(this.http.post<UserAccount[]>(userUrl(targetId, 'resign'), {}));
+  }
+
+  setAccess(targetId: string, access: PriceAccess): Promise<Result<UserAccount[]>> {
+    const body: SetAccessRequest = access;
+    return this.settle(this.http.put<UserAccount[]>(userUrl(targetId, 'access'), body));
   }
 
   private async settle(request: Observable<UserAccount[]>): Promise<Result<UserAccount[]>> {
