@@ -1,0 +1,97 @@
+import { test, expect } from './fixtures';
+import type { Page } from './fixtures';
+import { ACCOUNTS, signIn, signOut } from './helpers';
+
+// The activity log is append-only, so it is never reset between tests: each test looks at the
+// newest entries, which are its own.
+
+const rows = (page: Page) => page.getByRole('table', { name: 'Activity log' }).locator('tbody tr');
+
+async function openActivity(page: Page) {
+  await page.getByRole('link', { name: 'Activity log' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible();
+  await expect(rows(page).first()).not.toContainText('Loading activity');
+}
+
+test('a price book change is logged with who, what, which record and before/after values', async ({
+  page,
+}) => {
+  await signIn(page, ...ACCOUNTS.product);
+  await page.getByRole('button', { name: 'Deactivate PL000030', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Activate PL000030', exact: true })).toBeVisible();
+
+  await openActivity(page);
+  const newest = rows(page).first();
+  await expect(newest).toContainText('Deactivated price book');
+  await expect(newest).toContainText('Demo Product Lead');
+  await expect(newest).toContainText('Product Team');
+  await expect(newest).toContainText('PL000030 · November Monitor Sale');
+  await expect(newest).toContainText('Succeeded');
+
+  await newest.click();
+  const dialog = page.getByRole('dialog', { name: 'Deactivated price book' });
+  await expect(dialog).toContainText('Demo Product Lead (productteam)');
+  await expect(dialog.getByRole('table', { name: 'Changes' }).locator('tbody tr')).toHaveText([
+    /Status.*Active.*Inactive/,
+  ]);
+  await dialog.getByRole('button', { name: 'Close' }).last().click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('Product Team sees only their own activity; Admin sees everyone and filters by person', async ({
+  page,
+}) => {
+  await signIn(page, ...ACCOUNTS.admin);
+  await signOut(page);
+  await signIn(page, ...ACCOUNTS.product);
+  await openActivity(page);
+  await expect(page.getByText('You see your own activity.')).toBeVisible();
+  await expect(page.getByLabel('Person')).toHaveCount(0);
+  const people = await rows(page).locator('td:nth-child(2)').allTextContents();
+  expect(people.length).toBeGreaterThan(0);
+  expect(people.every((p) => p.includes('productteam'))).toBe(true);
+  await signOut(page);
+
+  await signIn(page, ...ACCOUNTS.admin);
+  await openActivity(page);
+  await expect(page.getByText("You see every account's activity.")).toBeVisible();
+  await page.getByLabel('Person').selectOption('productteam');
+  await page.getByLabel('Action').selectOption('auth.signed-out');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(rows(page).first()).toContainText('Signed out');
+  await expect(rows(page).first()).toContainText('Demo Product Lead');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(rows(page).first()).toContainText('Demo Admin');
+});
+
+test('a failed sign-in is logged as refused with the username that was tried', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username', { exact: true }).fill('ghost.user');
+  await page.getByLabel('Password', { exact: true }).fill('not-a-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Invalid username or password.')).toBeVisible();
+
+  await signIn(page, ...ACCOUNTS.accounting);
+  await openActivity(page);
+  await page.getByLabel('Record').fill('ghost.user');
+  await page.getByLabel('Result').selectOption('refused');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  const newest = rows(page).first();
+  await expect(newest).toContainText('Failed sign-in');
+  await expect(newest).toContainText('No matching account');
+  await expect(newest).toContainText('Refused');
+  await newest.click();
+  await expect(page.getByRole('dialog')).toContainText('Invalid username or password.');
+});
+
+test('the filtered list exports to Excel, and the export is logged', async ({ page }) => {
+  await signIn(page, ...ACCOUNTS.admin);
+  await openActivity(page);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export to Excel' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^Activity_Log_\d{8}_\d{6}\.xlsx$/);
+  await expect(page.getByRole('status')).toHaveText('Exported the filtered activity log to Excel.');
+  await expect(rows(page).first()).toContainText('Exported activity log');
+});

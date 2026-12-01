@@ -8,6 +8,8 @@ import { UserAccount } from '../../../../shared/domain/user-accounts';
 import { apiResult } from './api-result';
 import { KeepAliveRouteReuseStrategy } from './keep-alive-route-reuse.strategy';
 
+export const LOGOUT_URL = '/api/auth/logout';
+
 /**
  * Signs in through the API. The token is held in memory only: a page refresh signs the user
  * out by design, and nothing is written to browser storage.
@@ -38,9 +40,27 @@ export class AuthService {
     return { ok: true, value: result.value.user };
   }
 
+  /** Ends the session in this browser only (e.g. after the server refused the token). */
   logout(): void {
     this.token = null;
     this.user.set(null);
+  }
+
+  /**
+   * Signs out: the server logs the sign-out, then the session ends here. The session ends even
+   * when the server can't be reached, so signing out always works.
+   */
+  async signOut(): Promise<void> {
+    const token = this.token;
+    this.logout();
+    if (!token) return;
+    try {
+      await firstValueFrom(
+        this.http.post(LOGOUT_URL, null, { headers: { Authorization: 'Bearer ' + token } }),
+      );
+    } catch {
+      // Already signed out here; the token expires on its own.
+    }
   }
 
   /** Discards pages kept alive for the signed-out session (call after leaving the shell). */

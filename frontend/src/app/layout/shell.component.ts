@@ -17,8 +17,9 @@ import { Permission, ROLE_LABELS } from '../../../../shared/domain/roles';
 interface NavItem {
   path: string;
   label: string;
-  icon: 'calculator' | 'price-tag' | 'users';
-  permission: Permission;
+  icon: 'calculator' | 'price-tag' | 'users' | 'activity';
+  /** Absent: shown to every signed-in user. */
+  permission?: Permission;
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
@@ -30,6 +31,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
   { path: '/price-books', label: 'Price books', icon: 'price-tag', permission: 'price-books' },
   { path: '/users', label: 'User accounts', icon: 'users', permission: 'users' },
+  { path: '/activity', label: 'Activity log', icon: 'activity' },
 ];
 
 @Component({
@@ -47,7 +49,9 @@ export class ShellComponent {
     const role = this.auth.role();
     return role ? ROLE_LABELS[role] : '';
   });
-  readonly navItems = computed(() => NAV_ITEMS.filter((item) => this.auth.can(item.permission)));
+  readonly navItems = computed(() =>
+    NAV_ITEMS.filter((item) => !item.permission || this.auth.can(item.permission)),
+  );
   /** Up to two initials for the account avatar, e.g. "Accounting Head" -> "AH". */
   readonly initials = computed(() => {
     const words = (this.user()?.displayName ?? '').trim().split(/\s+/).filter(Boolean);
@@ -74,8 +78,8 @@ export class ShellComponent {
     if (path.startsWith('/price-books')) void this.pricing.reload();
   }
 
-  signOut() {
-    this.auth.logout();
+  async signOut() {
+    await this.auth.signOut();
     void this.router.navigateByUrl('/login').then(() => this.auth.discardKeptPages());
   }
 

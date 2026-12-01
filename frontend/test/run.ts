@@ -1,5 +1,6 @@
 import { runAll } from './harness';
 import './core.test';
+import './activity.test';
 import './user-accounts.test';
 import './pricing.test';
 import './support.test';
