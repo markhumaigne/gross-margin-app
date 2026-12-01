@@ -5,7 +5,7 @@ import { LoginComponent } from './pages/login/login.component';
 import { ForbiddenComponent } from './pages/forbidden/forbidden.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { UsersComponent } from './features/accounts/users.component';
-import { ActivityComponent } from './pages/activity/activity.component';
+import { ActivityComponent } from './features/activity/activity.component';
 import { PriceBookListComponent } from './features/price-books/price-book-list.component';
 import { PriceBookEditorComponent } from './features/price-books/price-book-editor.component';
 

@@ -4,7 +4,7 @@ import { DecimalPipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute } from '@angular/router';
-import { ActivityLogService } from '../../core/activity-log.service';
+import { ActivityLogService } from './activity-log.service';
 import { AuthService } from '../../core/auth.service';
 import {
   ACTIVITY_ACTIONS,
@@ -17,7 +17,7 @@ import {
   ActivitySummary,
   actionLabel,
   formatManilaTime,
-} from '../../../../../shared/domain/activity';
+} from '../../../../../shared/activity/activity';
 import { activityScope, Role, ROLE_LABELS, roleLabel } from '../../../../../shared/accounts/roles';
 
 interface ActionGroup {

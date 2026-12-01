@@ -13,7 +13,6 @@ import { runAll } from '../../shared/testing/harness';
 import { loadSpecs } from '../../shared/testing/specs';
 import './db-schema';
 import './db-calculation';
-import './db-activity';
 
 // Database checks next to the code in backend/src (`*.db.spec.ts`).
 loadSpecs([join(__dirname, '../src')], 'db');

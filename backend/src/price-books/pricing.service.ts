@@ -10,7 +10,7 @@ import type {
   PriceBookImportResponse,
   PriceBookWriteResponse,
 } from '../../../shared/price-books/api';
-import type { ActivityAction } from '../../../shared/domain/activity';
+import type { ActivityAction } from '../../../shared/activity/activity';
 import { todayInManila } from '../../../shared/domain/dates';
 import {
   canOpenPriceBook,

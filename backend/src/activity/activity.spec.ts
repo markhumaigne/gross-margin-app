@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
-import { test } from '../../shared/testing/harness';
+import { test } from '../../../shared/testing/harness';
 import {
   bookSnapshot,
   describeAccountChanges,
   describeBookEdit,
   describeImport,
   peso,
-} from '../src/activity/describe';
-import { activityWorkbook, changeLine, describeFilter } from '../src/activity/activity-export';
-import { MAX_CHANGES } from '../src/activity/activity-log.service';
-import type { ActivityEntry } from '../../shared/domain/activity';
-import type { PriceBook } from '../../shared/price-books/price-books';
-import type { PriceBookEntry } from '../../shared/price-books/pricing';
-import { SEED_USERS } from '../../shared/accounts/seed';
+} from './describe';
+import { activityWorkbook, changeLine, describeFilter } from './activity-export';
+import { MAX_CHANGES } from './activity-log.service';
+import type { ActivityEntry } from '../../../shared/activity/activity';
+import type { PriceBook } from '../../../shared/price-books/price-books';
+import type { PriceBookEntry } from '../../../shared/price-books/pricing';
+import { SEED_USERS } from '../../../shared/accounts/seed';
 import ExcelJS from 'exceljs';
 
 /** A row as saving writes it: the updated price is the Net Price and there is no promo price. */

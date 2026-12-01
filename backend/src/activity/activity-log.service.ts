@@ -12,7 +12,7 @@ import {
   ActivitySummary,
   activityVisibility,
   manilaDateRange,
-} from '../../../shared/domain/activity';
+} from '../../../shared/activity/activity';
 import type { Role } from '../../../shared/accounts/roles';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { escapeLike } from '../accounts/accounts.repository';

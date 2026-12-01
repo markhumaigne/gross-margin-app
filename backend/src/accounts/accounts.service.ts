@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import bcrypt from 'bcryptjs';
-import type { ActivityAction, ActivityChange } from '../../../shared/domain/activity';
+import type { ActivityAction, ActivityChange } from '../../../shared/activity/activity';
 import {
   describeAccess,
   NO_ACCESS,

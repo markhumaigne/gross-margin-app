@@ -448,7 +448,7 @@ Backend unit tests (`npm test`, no database) also cover accounts, sign-in and pe
 
 ## Project layout
 
-The code is moving to feature folders: each feature gets a folder with the same name in every layer, and each check sits next to the code it tests. Price books and accounts have moved; activity and the calculator follow.
+The code is moving to feature folders: each feature gets a folder with the same name in every layer, and each check sits next to the code it tests. Price books, accounts and activity have moved; the calculator follows.
 
 ```text
 shared/price-books/                       Price book rules, access, ZenPOS import, Support, Price ID matching, seed, API types
@@ -461,6 +461,11 @@ backend/src/accounts/                     /api/users controller, service and rep
 backend/src/auth/                         Sign-in, tokens, auth guard and permissions, used by every feature
 frontend/src/app/features/accounts/       User accounts page, access picker and their service
 e2e/accounts/                             Sign-in, role access and account browser tests
+
+shared/activity/                          Activity actions, who sees which entries, filters
+backend/src/activity/                     /api/activity, the activity log, change descriptions, export and cleanup
+frontend/src/app/features/activity/       Activity page and its service
+e2e/activity/                             Activity browser tests
 ```
 
 Not moved yet:
@@ -476,7 +481,7 @@ frontend/src/app/
   app.routes.ts                     Routes and role guards
   core/                             API-backed sign-in, guards, interceptor and services
   layout/                           Shared sidebar/topbar shell
-  pages/                            Login, access denied, activity
+  pages/                            Login, access denied
   domain/                           Sales export parsing and the sample Sales Report file
   mock-data/                        Downloadable sample Sales Report
 frontend/test/                      Frontend and shared checks not yet next to their code (ts-node)
@@ -485,11 +490,10 @@ backend/src/
   calculation/                      Decimal.js calculations, allocations and matching
   config/                           Local JSON defaults and validation
   database/                         Prisma client, row mappers, locks and first-run seeding
-  activity/                         /api/activity, the activity log and its export
 backend/prisma/                     schema.prisma, migrations and the seed CLI
 backend/scripts/                    Test schema preparation
 shared/models.ts                    API contracts and exact output column definitions
-shared/domain/                      Framework-free money, dates and activity logic
+shared/domain/                      Framework-free money, dates and results
 shared/testing/                     The test harness, and the loader that finds *.spec.ts files
 backend/test/                       Unit/integration and actual-report checks not yet next to their code
 e2e/                                Browser workflow tests

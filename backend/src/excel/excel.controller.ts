@@ -13,7 +13,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
-import { ACTIVITY_ACTIONS, ActivityAction } from '../../../shared/domain/activity';
+import { ACTIVITY_ACTIONS, ActivityAction } from '../../../shared/activity/activity';
 import { manilaFileStamp } from '../../../shared/domain/dates';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { Calculation, Configuration, PriceSupport, Selection } from '../../../shared/models';

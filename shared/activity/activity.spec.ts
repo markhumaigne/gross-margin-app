@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from '../../shared/testing/harness';
+import { test } from '../testing/harness';
 import {
   ACTIVITY_ACTIONS,
   actionLabel,
@@ -9,9 +9,9 @@ import {
   formatManilaTime,
   manilaDateRange,
   validateActivityFilter,
-} from '../../shared/domain/activity';
-import { manilaFileStamp } from '../../shared/domain/dates';
-import { activityScope, ROLE_LABELS } from '../../shared/accounts/roles';
+} from './activity';
+import { manilaFileStamp } from '../domain/dates';
+import { activityScope, ROLE_LABELS } from '../accounts/roles';
 
 test('Admin and Accounting Head see every entry; product staff only their own', () => {
   assert.equal(activityScope('admin'), 'all');

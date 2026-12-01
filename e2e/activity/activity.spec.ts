@@ -1,6 +1,6 @@
-import { test, expect } from './fixtures';
-import type { Page } from './fixtures';
-import { ACCOUNTS, signIn, signOut } from './helpers';
+import { test, expect } from '../fixtures';
+import type { Page } from '../fixtures';
+import { ACCOUNTS, signIn, signOut } from '../helpers';
 
 // The activity log is append-only, so it is never reset between tests: each test looks at the
 // newest entries, which are its own.

@@ -1,20 +1,20 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { Client } from 'pg';
-import { test } from '../../shared/testing/harness';
-import { freshDb } from './db-helpers';
-import { TEST_DB } from './db-settings';
-import { AccountsRepository } from '../src/accounts/accounts.repository';
-import { AccountsService } from '../src/accounts/accounts.service';
-import { ActivityLogService } from '../src/activity/activity-log.service';
-import { AuthService } from '../src/auth/auth.service';
-import { TokenService } from '../src/auth/token.service';
-import type { PrismaClient } from '../src/generated/prisma/client';
-import type { PrismaService } from '../src/database/prisma.service';
-import { PricingRepository } from '../src/price-books/pricing.repository';
-import { PricingService } from '../src/price-books/pricing.service';
-import { draftFromBook } from '../../shared/price-books/price-books';
-import type { UserAccount } from '../../shared/accounts/user-accounts';
+import { test } from '../../../shared/testing/harness';
+import { freshDb } from '../../test/db-helpers';
+import { TEST_DB } from '../../test/db-settings';
+import { AccountsRepository } from '../accounts/accounts.repository';
+import { AccountsService } from '../accounts/accounts.service';
+import { ActivityLogService } from './activity-log.service';
+import { AuthService } from '../auth/auth.service';
+import { TokenService } from '../auth/token.service';
+import type { PrismaClient } from '../generated/prisma/client';
+import type { PrismaService } from '../database/prisma.service';
+import { PricingRepository } from '../price-books/pricing.repository';
+import { PricingService } from '../price-books/pricing.service';
+import { draftFromBook } from '../../../shared/price-books/price-books';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 
 /**
  * The log is append-only, so these tests never clear it: each one reads only the entries written

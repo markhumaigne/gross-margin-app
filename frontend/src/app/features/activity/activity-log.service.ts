@@ -7,10 +7,10 @@ import {
   ActivityPage,
   ActivityPerson,
   activityQuery,
-} from '../../../../shared/domain/activity';
-import { Result } from '../../../../shared/domain/result';
-import { saveDownload } from '../services/excel-api.service';
-import { apiResult } from './api-result';
+} from '../../../../../shared/activity/activity';
+import { Result } from '../../../../../shared/domain/result';
+import { saveDownload } from '../../services/excel-api.service';
+import { apiResult } from '../../core/api-result';
 
 /**
  * Reads the activity log. The browser can only read it: entries are written by the server as
