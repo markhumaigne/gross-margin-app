@@ -4,12 +4,12 @@ import {
   PRICE_TYPE_LABELS,
   PRICE_TYPES,
   PriceAccess,
-} from '../../../../../shared/domain/price-access';
+} from '../../../../../shared/price-books/price-access';
 import {
   filterPriceBooks,
   PriceBook,
   PriceIdPrefix,
-} from '../../../../../shared/domain/price-books';
+} from '../../../../../shared/price-books/price-books';
 
 /**
  * Chooses what a Product Manager or Product Assistant may work on: Price ID types and/or specific

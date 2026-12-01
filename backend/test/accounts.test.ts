@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { planUserWrites } from '../src/accounts/user-writes';
 import { SEED_USERS } from '../../shared/seed/users';
 import {

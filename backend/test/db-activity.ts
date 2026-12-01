@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { Client } from 'pg';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { freshDb } from './db-helpers';
 import { TEST_DB } from './db-settings';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
@@ -11,9 +11,9 @@ import { AuthService } from '../src/auth/auth.service';
 import { TokenService } from '../src/auth/token.service';
 import type { PrismaClient } from '../src/generated/prisma/client';
 import type { PrismaService } from '../src/database/prisma.service';
-import { PricingRepository } from '../src/pricing/pricing.repository';
-import { PricingService } from '../src/pricing/pricing.service';
-import { draftFromBook } from '../../shared/domain/price-books';
+import { PricingRepository } from '../src/price-books/pricing.repository';
+import { PricingService } from '../src/price-books/pricing.service';
+import { draftFromBook } from '../../shared/price-books/price-books';
 import type { UserAccount } from '../../shared/domain/user-accounts';
 
 /**

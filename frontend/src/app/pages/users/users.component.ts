@@ -5,9 +5,13 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { AuthService } from '../../core/auth.service';
-import { PricingWorkspaceService } from '../../core/pricing-workspace.service';
+import { PricingWorkspaceService } from '../../features/price-books/pricing-workspace.service';
 import { UserAccountsService } from '../../core/user-accounts.service';
-import { describeAccess, NO_ACCESS, PriceAccess } from '../../../../../shared/domain/price-access';
+import {
+  describeAccess,
+  NO_ACCESS,
+  PriceAccess,
+} from '../../../../../shared/price-books/price-access';
 import { Result } from '../../../../../shared/domain/result';
 import {
   AssignableRole,

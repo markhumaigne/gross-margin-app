@@ -6,8 +6,8 @@ import { ForbiddenComponent } from './pages/forbidden/forbidden.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { UsersComponent } from './pages/users/users.component';
 import { ActivityComponent } from './pages/activity/activity.component';
-import { PriceBookListComponent } from './pages/price-books/price-book-list.component';
-import { PriceBookEditorComponent } from './pages/price-books/price-book-editor.component';
+import { PriceBookListComponent } from './features/price-books/price-book-list.component';
+import { PriceBookEditorComponent } from './features/price-books/price-book-editor.component';
 
 export const routes: Routes = [
   {

@@ -5,7 +5,7 @@
   "scripts": {
     "start": "ts-node --project tsconfig.json src/main.ts",
     "postinstall": "prisma generate",
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "start:prod": "node dist/backend/src/main.js",
     "test": "ts-node --project tsconfig.json test/run.ts && ts-node --project tsconfig.json test/unit.ts",
     "test:sample": "ts-node --project tsconfig.json test/sample.ts",

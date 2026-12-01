@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import {
   buildSampleExportWorkbook,
   SAMPLE_EXPORT_FILE_NAME,
 } from '../src/app/domain/sample-export-file';
 import { readSpreadsheet } from '../src/app/domain/read-spreadsheet';
 import { buildSalesReport, detectMapping, findHeaderRow } from '../src/app/domain/sales-report';
-import { SEED_PRICE_BOOKS } from '../../shared/seed/price-books';
+import { SEED_PRICE_BOOKS } from '../../shared/price-books/seed';
 
 test('demo sample export links to the seed price books', async () => {
   const rows = await readSpreadsheet(

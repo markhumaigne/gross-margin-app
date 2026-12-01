@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { Prisma } from '../src/generated/prisma/client';
-import type { PriceBook } from '../../shared/domain/price-books';
-import { applyZenposPriceBook } from '../../shared/domain/price-book-import';
-import type { ZenposPriceBook, ZenposProductRow } from '../../shared/domain/zenpos-price-book';
-import { SEED_PRICE_BOOKS } from '../../shared/seed/price-books';
+import type { PriceBook } from '../../shared/price-books/price-books';
+import { applyZenposPriceBook } from '../../shared/price-books/price-book-import';
+import type { ZenposPriceBook, ZenposProductRow } from '../../shared/price-books/zenpos-price-book';
+import { SEED_PRICE_BOOKS } from '../../shared/price-books/seed';
 import {
   bookFromRow,
   bookToRows,
