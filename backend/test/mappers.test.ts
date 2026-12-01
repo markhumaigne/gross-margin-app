@@ -154,8 +154,12 @@ test('user rows map to accounts without the password hash', () => {
     passwordHash: '$2b$12$abcdefghijklmnopqrstuv',
     role: 'admin',
     active: true,
+    resignedAt: null,
+    passwordChangedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
+    typeGrants: [],
+    bookGrants: [],
   };
   const account = userFromRow(row as never);
   assert.deepStrictEqual(account, {
@@ -164,6 +168,30 @@ test('user rows map to accounts without the password hash', () => {
     displayName: 'Some One',
     role: 'admin',
     active: true,
+    resignedAt: null,
+    access: null,
   });
   assert.ok(!('passwordHash' in account));
+});
+
+test('a staff row carries its grants, ordered; a resigned row its date', () => {
+  const account = userFromRow({
+    id: 'u-9',
+    username: 'pm',
+    displayName: 'P M',
+    passwordHash: '$2b$12$abcdefghijklmnopqrstuv',
+    role: 'product-manager',
+    active: false,
+    resignedAt: new Date('2026-12-01T02:00:00.000Z'),
+    passwordChangedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    typeGrants: [{ priceType: 'PL' }, { priceType: 'PS' }],
+    bookGrants: [{ priceBookId: 'PS000021' }, { priceBookId: 'PI000002' }],
+  } as never);
+  assert.equal(account.resignedAt, '2026-12-01T02:00:00.000Z');
+  assert.deepStrictEqual(account.access, {
+    types: ['PS', 'PL'],
+    priceIds: ['PI000002', 'PS000021'],
+  });
 });

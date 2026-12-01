@@ -16,6 +16,14 @@ export const ACTIVITY_ACTIONS = {
   },
   'account.activated': { label: 'Activated account', group: 'Accounts' },
   'account.deactivated': { label: 'Deactivated account', group: 'Accounts' },
+  'account.resigned': { label: 'Marked account Resigned', group: 'Accounts' },
+  'account.renamed': { label: 'Changed name', group: 'Accounts' },
+  'account.password-reset': { label: 'Reset password', group: 'Accounts' },
+  'account.access-changed': { label: 'Changed price book access', group: 'Accounts' },
+  'account.product-head-transferred': {
+    label: 'Transferred Product Head role',
+    group: 'Accounts',
+  },
   'calculator.file-uploaded': { label: 'Uploaded sales file', group: 'Calculator' },
   'calculator.calculated': { label: 'Ran calculation', group: 'Calculator' },
   'calculator.report-downloaded': { label: 'Downloaded Excel report', group: 'Calculator' },
@@ -124,7 +132,7 @@ export const ACTIVITY_PAGE_SIZE = 50;
 export type ActivityVisibility =
   | { kind: 'all' }
   | { kind: 'own'; actorId: string }
-  | { kind: 'team'; actorId: string; roles: readonly Role[] };
+  | { kind: 'team'; actorId: string; roles: readonly string[] };
 
 export function activityVisibility(viewer: Pick<UserAccount, 'id' | 'role'>): ActivityVisibility {
   const scope = activityScope(viewer.role);

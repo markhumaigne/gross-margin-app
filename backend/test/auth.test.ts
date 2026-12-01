@@ -17,13 +17,17 @@ const admin: UserAccount = {
   displayName: 'Demo Admin',
   role: 'admin',
   active: true,
+  resignedAt: null,
+  access: null,
 };
-const productTeam: UserAccount = {
+const productHead: UserAccount = {
   id: 'u-3',
   username: 'productteam',
-  displayName: 'Demo Product Lead',
-  role: 'product-team',
+  displayName: 'Demo Product Head',
+  role: 'product-head',
   active: true,
+  resignedAt: null,
+  access: null,
 };
 
 async function withApp(run: (app: Awaited<ReturnType<typeof createApplication>>) => Promise<void>) {
@@ -60,9 +64,9 @@ test('health is public', () =>
     assert.deepEqual(response.body, { status: 'ok' });
   }));
 
-test('Product Team cannot use the calculator API, and the refusal is logged', () =>
+test('the Product Head cannot use the calculator API, and the refusal is logged', () =>
   withApp(async (app) => {
-    const header = authorize(app, productTeam);
+    const header = authorize(app, productHead);
     const logged = captureActivity(app);
     const response = await request(app.getHttpServer())
       .get('/api/config/defaults?x=1')
@@ -79,8 +83,8 @@ test('Product Team cannot use the calculator API, and the refusal is logged', ()
     assert.deepEqual(logged[0].actor, {
       id: 'u-3',
       username: 'productteam',
-      name: 'Demo Product Lead',
-      role: 'product-team',
+      name: 'Demo Product Head',
+      role: 'product-head',
     });
     assert.deepEqual(logged[0].targets, ['GET /api/config/defaults']);
   }));
@@ -146,7 +150,10 @@ test('activity filters are checked before any query runs', () =>
 test("an inactive account's token is refused", () =>
   withApp(async (app) => {
     const header = authorize(app);
-    app.get(AccountsRepository).findById = async () => ({ ...admin, active: false });
+    app.get(AccountsRepository).findForSession = async () => ({
+      account: { ...admin, active: false },
+      passwordChangedAt: null,
+    });
     await request(app.getHttpServer())
       .get('/api/config/defaults')
       .set('Authorization', header)
@@ -174,7 +181,7 @@ test('sign-in accepts any case and surrounding spaces in the username', () =>
       .post('/api/auth/login')
       .send({ username: ' ADMIN ', password: 'Admin123!' })
       .expect(200);
-    assert.equal(app.get(TokenService).verify(response.body.token), 'u-1');
+    assert.equal(app.get(TokenService).verify(response.body.token)?.userId, 'u-1');
     assert.deepEqual(response.body.user, admin);
     const text = JSON.stringify(response.body).toLowerCase();
     assert.ok(!text.includes('password'));
@@ -226,7 +233,10 @@ test('sign-in and sign-out are logged with the account as it is now', () =>
       .post('/api/auth/login')
       .send({ username: 'Admin', password: 'Admin123!' })
       .expect(200);
-    app.get(AccountsRepository).findById = async () => admin;
+    app.get(AccountsRepository).findForSession = async () => ({
+      account: admin,
+      passwordChangedAt: null,
+    });
     await request(app.getHttpServer())
       .post('/api/auth/logout')
       .set('Authorization', 'Bearer ' + response.body.token)

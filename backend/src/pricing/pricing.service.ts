@@ -1,21 +1,40 @@
-import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { PriceBookImportResponse, PriceBookWriteResponse } from '../../../shared/api';
 import type { ActivityAction } from '../../../shared/domain/activity';
 import { todayInManila } from '../../../shared/domain/dates';
+import {
+  canOpenPriceBook,
+  creatableTypes,
+  PriceBookAccess,
+  priceBookAccess,
+  pricingAccess,
+  visiblePriceBooks,
+} from '../../../shared/domain/price-access';
 import { applyZenposPriceBook } from '../../../shared/domain/price-book-import';
 import {
   deletePriceBook,
   duplicatePriceBook,
   normalizePriceId,
+  PRICE_ID_PATTERN,
   PriceBook,
   PriceBookDraft,
+  priceIdPrefix,
   PricingSnapshot,
   savePriceBook,
   setPriceBookActive,
 } from '../../../shared/domain/price-books';
+import { isProductStaff } from '../../../shared/domain/roles';
 import type { Result } from '../../../shared/domain/result';
 import type { UserAccount } from '../../../shared/domain/user-accounts';
 import type { ZenposPriceBook } from '../../../shared/domain/zenpos-price-book';
+import { AccountsRepository } from '../accounts/accounts.repository';
 import { ActivityDraft, ActivityLogService, actorOf } from '../activity/activity-log.service';
 import {
   bookLabel,
@@ -31,6 +50,36 @@ import { PricingRepository } from './pricing.repository';
 
 type Change = Result<{ books: PriceBook[]; book: PriceBook | null; extra: unknown }>;
 type Entry = Omit<ActivityDraft, 'actor'>;
+/** Refuses (by throwing) a change the actor's access does not allow, before anything runs. */
+type AccessCheck = (access: PriceBookAccess) => void;
+
+const NOT_FOUND = 'Price book not found.';
+
+/** A book outside someone's access answers exactly like one that does not exist. */
+const mayOpen =
+  (id: string): AccessCheck =>
+  (access) => {
+    if (!canOpenPriceBook(access, id)) throw new NotFoundException(NOT_FOUND);
+  };
+
+/** Creating needs a type grant for the new book's type (a malformed ID is refused later). */
+const mayCreate =
+  (draft: PriceBookDraft): AccessCheck =>
+  (access) => {
+    const id = draft.autoId ? '' : normalizePriceId(draft.id);
+    if (!draft.autoId && !PRICE_ID_PATTERN.test(id)) return;
+    const prefix = draft.autoId ? (draft.autoPrefix ?? 'PL') : priceIdPrefix(id);
+    if (!creatableTypes(access).includes(prefix))
+      throw new ForbiddenException(
+        `You can't create ${prefix} price books. Ask your Product Head for access.`,
+      );
+  };
+
+/** Imports are for the Product Head and Admins (route permission); everyone else is refused. */
+const mayImport: AccessCheck = (access) => {
+  if (access.kind !== 'all')
+    throw new ForbiddenException('Only the Product Head or an Admin can import price books.');
+};
 
 /** What the log says when a price book action is refused. */
 interface Refused {
@@ -47,10 +96,19 @@ export class PricingService {
     private readonly prisma: PrismaService,
     private readonly pricing: PricingRepository,
     private readonly activity: ActivityLogService,
+    private readonly accounts: AccountsRepository,
   ) {}
 
-  snapshot(): Promise<PricingSnapshot> {
-    return this.pricing.load();
+  /** The books the viewer may see (all for the calculator's roles), and what they may do. */
+  async snapshot(viewer: UserAccount): Promise<PricingSnapshot> {
+    return this.view(viewer, await this.pricing.load());
+  }
+
+  private view(viewer: UserAccount, snapshot: PricingSnapshot): PricingSnapshot {
+    return {
+      books: visiblePriceBooks(priceBookAccess(viewer), snapshot.books),
+      access: pricingAccess(viewer),
+    };
   }
 
   async create(actor: UserAccount, draft: PriceBookDraft): Promise<PriceBookWriteResponse> {
@@ -62,6 +120,7 @@ export class PricingService {
         targets: id ? [id] : [],
         summary: [id, draft.name.trim()].filter(Boolean).join(' · ') || 'New price book',
       },
+      mayCreate(draft),
       ({ books }) => {
         const result = savePriceBook(books, draft, null, actor.displayName, new Date());
         return result.ok ? { ok: true, value: { ...result.value, extra: null } } : result;
@@ -75,6 +134,7 @@ export class PricingService {
           details: { products: created!.entries.length },
         },
       ],
+      true,
     );
     return { book: book as PriceBook, pricing };
   }
@@ -88,6 +148,7 @@ export class PricingService {
     const { book, pricing } = await this.write(
       actor,
       { action: 'price-book.edited', targets: [id], summary: `Price book ${id}` },
+      mayOpen(id),
       ({ books }) => {
         const stored = books.find((b) => b.id === id);
         if (stored && expectedUpdatedAt !== undefined && stored.updatedAt !== expectedUpdatedAt)
@@ -115,6 +176,7 @@ export class PricingService {
     const { book, pricing } = await this.write(
       actor,
       { action: 'price-book.duplicated', targets: [id], summary: `Price book ${id}` },
+      mayOpen(id),
       ({ books }) => {
         const result = duplicatePriceBook(books, id, actor.displayName, new Date());
         return result.ok ? { ok: true, value: { ...result.value, extra: null } } : result;
@@ -135,6 +197,7 @@ export class PricingService {
           },
         ];
       },
+      true,
     );
     return { book: book as PriceBook, pricing };
   }
@@ -148,6 +211,7 @@ export class PricingService {
     const { book, pricing } = await this.write(
       actor,
       { action, targets: [id], summary: `Price book ${id}` },
+      mayOpen(id),
       ({ books }) => {
         const result = setPriceBookActive(books, id, active, actor.displayName, new Date());
         if (!result.ok) return result;
@@ -174,6 +238,7 @@ export class PricingService {
     const { pricing } = await this.write(
       actor,
       { action: 'price-book.deleted', targets: [id], summary: `Price book ${id}` },
+      mayOpen(id),
       ({ books }) => {
         const result = deletePriceBook(books, id);
         return result.ok
@@ -209,6 +274,7 @@ export class PricingService {
         targets: [parsed.priceId, fileName],
         summary: `${fileName} → ${parsed.priceId}`,
       },
+      mayImport,
       ({ books }) => {
         const applied = applyZenposPriceBook(
           books,
@@ -253,31 +319,49 @@ export class PricingService {
 
   /**
    * Applies a domain change to the stored books under the pricing lock and writes its log entries
-   * in the same transaction: if they cannot be saved, neither is the change. A refusal (domain rule
-   * or a stale save) changes nothing and is logged on its own.
+   * in the same transaction: if they cannot be saved, neither is the change. The actor's access is
+   * read again inside the transaction (account changes take the same lock), so access revoked
+   * after the request was authorized still applies. A Product Manager's or Product Assistant's new
+   * book (`grantsNewBook`) joins their access. A refusal (access, domain rule or a stale save)
+   * changes nothing and is logged on its own.
    */
   private async write(
     actor: UserAccount,
     refused: Refused,
+    check: AccessCheck,
     change: (snapshot: PricingSnapshot) => Change,
     describe: (before: PriceBook[], book: PriceBook | null, extra: unknown) => Entry[],
+    grantsNewBook = false,
   ): Promise<{ book: PriceBook | null; extra: unknown; pricing: PricingSnapshot }> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lock(tx, PRICING_LOCK);
+        let current = (await this.accounts.findById(actor.id, tx)) ?? actor;
+        check(priceBookAccess(current));
         const before = await this.pricing.load(tx);
         const result = change(before);
         if (!result.ok) throw new BadRequestException(result.error);
         await this.pricing.write(tx, diffBooks(before.books, result.value.books));
         const entries = describe(before.books, result.value.book, result.value.extra);
+        const book = result.value.book;
+        if (grantsNewBook && book && isProductStaff(current.role)) {
+          await this.accounts.addBookGrant(tx, current.id, book.id);
+          entries.push({
+            action: 'account.access-changed',
+            targets: [current.username, book.id],
+            summary: `Added ${book.id} to ${current.displayName}'s access (created by them)`,
+            changes: [{ field: 'Price ID', item: current.username, before: null, after: book.id }],
+          });
+          current = (await this.accounts.findById(current.id, tx)) ?? current;
+        }
         await this.activity.record(
           entries.map((e) => ({ ...e, actor: actorOf(actor) })),
           tx,
         );
         return {
-          book: result.value.book,
+          book,
           extra: result.value.extra,
-          pricing: await this.pricing.load(tx),
+          pricing: this.view(current, await this.pricing.load(tx)),
         };
       }, TX_OPTIONS);
     } catch (error) {

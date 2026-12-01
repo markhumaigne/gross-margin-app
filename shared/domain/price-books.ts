@@ -9,6 +9,7 @@ import {
 } from './pricing';
 import { fail, ok, Result } from './result';
 import type { PriceSupport } from '../models';
+import type { PricingAccess } from './price-access';
 
 export interface PriceBook {
   id: string;
@@ -23,8 +24,10 @@ export interface PriceBook {
 }
 
 export interface PriceBookDraft {
-  /** Create mode: true assigns the next PL number; false uses `id`. Ignored when editing. */
+  /** Create mode: true assigns the next number of `autoPrefix`; false uses `id`. Ignored when editing. */
   autoId: boolean;
+  /** The type of an automatic Price ID; PL when absent. */
+  autoPrefix?: PriceIdPrefix;
   id: string;
   name: string;
   description: string;
@@ -73,6 +76,7 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 export function emptyDraft(today: string): PriceBookDraft {
   return {
     autoId: true,
+    autoPrefix: 'PL',
     id: '',
     name: '',
     description: '',
@@ -180,7 +184,9 @@ export function savePriceBook(
   if (editingId !== null && !books.some((b) => b.id === editingId)) return fail(NOT_FOUND);
   if (hasErrors(validatePriceBook(draft, books, editingId)))
     return fail('Fix the highlighted fields before saving.');
-  const id = editingId ?? (draft.autoId ? nextPriceBookId(books) : normalizePriceId(draft.id));
+  const id =
+    editingId ??
+    (draft.autoId ? nextPriceBookId(books, draft.autoPrefix ?? 'PL') : normalizePriceId(draft.id));
   if (!id) return fail('No automatic Price IDs are available. Enter an unused manual Price ID.');
   const book: PriceBook = {
     id,
@@ -307,7 +313,11 @@ export function supportList(books: readonly PriceBook[]): PriceSupport[] {
     );
 }
 
-/** The stored price books, as the API returns them. */
+/**
+ * The stored price books, as the API returns them: only those the viewer may see, and what the
+ * viewer may do with them.
+ */
 export interface PricingSnapshot {
   books: PriceBook[];
+  access?: PricingAccess;
 }

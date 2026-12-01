@@ -4,7 +4,11 @@ import { expect, Page } from '@playwright/test';
 export const ACCOUNTS = {
   admin: ['admin', 'Admin123!'],
   accounting: ['accounting', 'Accounting123!'],
+  /** The Product Head: every price book, and the Product Managers' and Assistants' accounts. */
   product: ['productteam', 'Product123!'],
+  /** Product Manager with the PL type; Product Assistant with PL000013 only. */
+  manager: ['productmanager', 'ProductManager123!'],
+  assistant: ['productassistant', 'ProductAssistant123!'],
 } as const;
 
 export async function signIn(page: Page, username = 'admin', password = 'Admin123!') {

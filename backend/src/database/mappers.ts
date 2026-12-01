@@ -6,7 +6,8 @@ import type {
   User as UserRow,
 } from '../generated/prisma/client';
 import type { ManualProduct } from '../../../shared/domain/manual-products';
-import type { Role } from '../../../shared/domain/roles';
+import { PRICE_TYPES } from '../../../shared/domain/price-access';
+import { isProductStaff, Role } from '../../../shared/domain/roles';
 import type { UserAccount } from '../../../shared/domain/user-accounts';
 import type { PriceBook } from '../../../shared/domain/price-books';
 import type { PriceBookEntry } from '../../../shared/domain/pricing';
@@ -27,14 +28,33 @@ const moneyOrNull = (d: Prisma.Decimal | null): number | null => (d === null ? n
 const moneyOrAbsent = (value: number | undefined): string | null =>
   value === undefined ? null : toMoney(value);
 
-/** The account as the browser may see it: the password hash is never copied. */
-export function userFromRow(row: UserRow): UserAccount {
+/** Every account read includes its grants, so `access` is never guessed. */
+export const USER_INCLUDE = { typeGrants: true, bookGrants: true } as const;
+
+export type UserRowWithGrants = UserRow & {
+  typeGrants: readonly { priceType: string }[];
+  bookGrants: readonly { priceBookId: string }[];
+};
+
+/**
+ * The account as the browser may see it: the password hash is never copied. Only Product
+ * Managers and Product Assistants carry access (types in PS, PI, PL order; Price IDs sorted).
+ */
+export function userFromRow(row: UserRowWithGrants): UserAccount {
+  const role = row.role as Role;
   return {
     id: row.id,
     username: row.username,
     displayName: row.displayName,
-    role: row.role as Role,
+    role,
     active: row.active,
+    resignedAt: row.resignedAt ? row.resignedAt.toISOString() : null,
+    access: isProductStaff(role)
+      ? {
+          types: PRICE_TYPES.filter((t) => row.typeGrants.some((g) => g.priceType === t)),
+          priceIds: row.bookGrants.map((g) => g.priceBookId).sort(),
+        }
+      : null,
   };
 }
 

@@ -21,7 +21,12 @@ const setup = async () => {
     db,
     actor,
     activity,
-    pricing: new PricingService(prisma, new PricingRepository(prisma), activity),
+    pricing: new PricingService(
+      prisma,
+      new PricingRepository(prisma),
+      activity,
+      new AccountsRepository(prisma),
+    ),
   };
 };
 
@@ -72,7 +77,7 @@ test('a saved PS book reads back exactly', async () => {
       }),
     );
     assert.equal(book.entries[0].support, 12.5);
-    const stored = (await pricing.snapshot()).books.find((b) => b.id === 'PS000100');
+    const stored = (await pricing.snapshot(actor)).books.find((b) => b.id === 'PS000100');
     assert.deepStrictEqual(stored, book);
   } finally {
     await db.$disconnect();
@@ -82,7 +87,7 @@ test('a saved PS book reads back exactly', async () => {
 test('a stale edit is refused', async () => {
   const { db, actor, pricing } = await setup();
   try {
-    const original = (await pricing.snapshot()).books.find((b) => b.id === 'PL000013')!;
+    const original = (await pricing.snapshot(actor)).books.find((b) => b.id === 'PL000013')!;
     const edit = (netPrice: string): PriceBookDraft => {
       const draft = draftFromBook(original);
       const entry = draft.entries[0];
@@ -108,7 +113,7 @@ test('a stale edit is refused', async () => {
           `Price book PL000013 was changed by ${actor.displayName} after you opened it. ` +
             'Your changes were not saved. Open the price book again to see the latest version.',
     );
-    const stored = (await pricing.snapshot()).books.find((b) => b.id === 'PL000013')!;
+    const stored = (await pricing.snapshot(actor)).books.find((b) => b.id === 'PL000013')!;
     assert.equal(stored.entries[0].updatedPrice, price);
     assert.deepStrictEqual(stored, firstResult.book);
   } finally {
@@ -123,7 +128,7 @@ test('two new books saved at once both persist', async () => {
       pricing.create(actor, blankDraft({ name: 'Alpha' })),
       pricing.create(actor, blankDraft({ name: 'Beta' })),
     ]);
-    const ids = (await pricing.snapshot()).books.map((b) => b.id);
+    const ids = (await pricing.snapshot(actor)).books.map((b) => b.id);
     assert.ok(ids.includes('PL000035'));
     assert.ok(ids.includes('PL000036'));
   } finally {
@@ -149,7 +154,7 @@ test('re-importing the same ZenPOS book changes nothing and keeps Support', asyn
     const parsed = parseZenposPriceBook(SAMPLE_PRICE_BOOK_ROWS as unknown[][]);
     assert.ok(parsed.ok);
     await pricing.importBook(actor, 'sample.xlsx', parsed.value);
-    const imported = (await pricing.snapshot()).books.find((b) => b.id === 'PS000015')!;
+    const imported = (await pricing.snapshot(actor)).books.find((b) => b.id === 'PS000015')!;
     const draft = draftFromBook(imported);
     draft.entries[0] = { ...draft.entries[0], support: '5.00' };
     await pricing.update(actor, 'PS000015', draft, imported.updatedAt);

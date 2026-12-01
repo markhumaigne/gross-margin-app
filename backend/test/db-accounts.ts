@@ -17,24 +17,17 @@ const service = (db: unknown) => {
   return { accounts: new AccountsService(prisma, repository, activity), repository, activity };
 };
 
-const seedAccounts = () =>
-  SEED_USERS.map(({ id, username, displayName, role, active }) => ({
-    id,
-    username,
-    displayName,
-    role,
-    active,
-  }));
+const seedAccounts = () => SEED_USERS.map(({ password: _password, ...u }) => u);
 
 test('transfer survives the one-holder index', async () => {
   const db = await freshDb();
   try {
     const { accounts, repository } = service(db);
     const admin = (await repository.findById('u-1'))!;
-    await accounts.transferAccountingHead(admin, 'u-3', 'product-team');
-    const users = await accounts.list();
-    assert.equal(users.find((u) => u.id === 'u-3')?.role, 'accounting-head');
-    assert.equal(users.find((u) => u.id === 'u-2')?.role, 'product-team');
+    await accounts.transferAccountingHead(admin, 'u-4', 'product-manager');
+    const users = await accounts.list(admin);
+    assert.equal(users.find((u) => u.id === 'u-4')?.role, 'accounting-head');
+    assert.equal(users.find((u) => u.id === 'u-2')?.role, 'product-manager');
   } finally {
     await db.$disconnect();
   }
@@ -49,7 +42,7 @@ test('an added account signs in and only its hash is stored', async () => {
       username: 'cashier',
       displayName: 'Cashier',
       password: 'Cashier123!',
-      role: 'product-team',
+      role: 'product-manager',
     });
     const auth = new AuthService(
       repository,
@@ -75,13 +68,13 @@ test('domain refusals come back verbatim and change nothing', async () => {
         e.status === 400 && e.message === 'You cannot deactivate your own account.',
     );
     await assert.rejects(
-      accounts.changeRole(admin, 'u-2', 'product-team'),
+      accounts.changeRole(admin, 'u-2', 'product-manager'),
       (e: { status?: number; message?: string }) =>
         e.status === 400 &&
         e.message ===
           'Transfer the Accounting Head role to another account before changing this role.',
     );
-    assert.deepEqual(await accounts.list(), seedAccounts());
+    assert.deepEqual(await accounts.list(admin), seedAccounts());
   } finally {
     await db.$disconnect();
   }
@@ -96,14 +89,14 @@ test('simultaneous adds both persist with distinct ids', async () => {
       username,
       displayName: username,
       password: 'Password123!',
-      role: 'product-team' as const,
+      role: 'product-manager' as const,
     });
     await Promise.all([accounts.add(admin, draft('first')), accounts.add(admin, draft('second'))]);
-    const users = await accounts.list();
-    assert.equal(users.length, 5);
+    const users = await accounts.list(admin);
+    assert.equal(users.length, 7);
     assert.deepEqual(
-      users.slice(3).map((u) => u.id),
-      ['u-4', 'u-5'],
+      users.slice(5).map((u) => u.id),
+      ['u-6', 'u-7'],
     );
   } finally {
     await db.$disconnect();

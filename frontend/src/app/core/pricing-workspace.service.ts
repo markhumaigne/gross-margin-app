@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import type { PricingAccess } from '../../../../shared/domain/price-access';
 import { PricingSnapshot } from '../../../../shared/domain/price-books';
 import { fail, ok, Result } from '../../../../shared/domain/result';
 import { apiResult } from './api-result';
@@ -8,6 +9,8 @@ import { AuthService } from './auth.service';
 
 const LOAD_FAILED = 'Price books could not be loaded. Check the connection and try again.';
 const EMPTY: PricingSnapshot = { books: [] };
+/** Until the API says otherwise, offer nothing that changes price books. */
+const NO_ACCESS: PricingAccess = { all: false, createTypes: [], canImport: false };
 
 /** Price books as stored by the API; empty whenever nobody is signed in. */
 @Injectable({ providedIn: 'root' })
@@ -16,6 +19,8 @@ export class PricingWorkspaceService {
   private readonly auth = inject(AuthService);
   private readonly state = signal<PricingSnapshot>(EMPTY);
   readonly books = computed(() => this.state().books);
+  /** What the signed-in person may do with price books; refreshed with every load and save. */
+  readonly access = computed(() => this.state().access ?? NO_ACCESS);
   readonly loaded = signal(false);
   readonly error = signal('');
   private inFlight: Promise<Result<void>> | null = null;

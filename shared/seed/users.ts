@@ -7,7 +7,7 @@ export interface SeedUser extends UserAccount {
 
 /**
  * The seeded starter accounts. Their passwords are public development passwords (see README);
- * change or deactivate them before any real use.
+ * reset them (User accounts → Reset password) before any real use.
  */
 export const SEED_USERS: readonly SeedUser[] = [
   {
@@ -17,6 +17,8 @@ export const SEED_USERS: readonly SeedUser[] = [
     password: 'Admin123!',
     role: 'admin',
     active: true,
+    resignedAt: null,
+    access: null,
   },
   {
     id: 'u-2',
@@ -25,13 +27,37 @@ export const SEED_USERS: readonly SeedUser[] = [
     password: 'Accounting123!',
     role: 'accounting-head',
     active: true,
+    resignedAt: null,
+    access: null,
   },
   {
     id: 'u-3',
     username: 'productteam',
-    displayName: 'Demo Product Lead',
+    displayName: 'Demo Product Head',
     password: 'Product123!',
-    role: 'product-team',
+    role: 'product-head',
     active: true,
+    resignedAt: null,
+    access: null,
+  },
+  {
+    id: 'u-4',
+    username: 'productmanager',
+    displayName: 'Demo Product Manager',
+    password: 'ProductManager123!',
+    role: 'product-manager',
+    active: true,
+    resignedAt: null,
+    access: { types: ['PL'], priceIds: [] },
+  },
+  {
+    id: 'u-5',
+    username: 'productassistant',
+    displayName: 'Demo Product Assistant',
+    password: 'ProductAssistant123!',
+    role: 'product-assistant',
+    active: true,
+    resignedAt: null,
+    access: { types: [], priceIds: ['PL000013'] },
   },
 ];

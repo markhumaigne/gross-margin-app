@@ -23,14 +23,14 @@ test('a price book change is logged with who, what, which record and before/afte
   await openActivity(page);
   const newest = rows(page).first();
   await expect(newest).toContainText('Deactivated price book');
-  await expect(newest).toContainText('Demo Product Lead');
-  await expect(newest).toContainText('Product Team');
+  await expect(newest).toContainText('Demo Product Head');
+  await expect(newest).toContainText('Product Head');
   await expect(newest).toContainText('PL000030 · November Monitor Sale');
   await expect(newest).toContainText('Succeeded');
 
   await newest.click();
   const dialog = page.getByRole('dialog', { name: 'Deactivated price book' });
-  await expect(dialog).toContainText('Demo Product Lead (productteam)');
+  await expect(dialog).toContainText('Demo Product Head (productteam)');
   await expect(dialog.getByRole('table', { name: 'Changes' }).locator('tbody tr')).toHaveText([
     /Status.*Active.*Inactive/,
   ]);
@@ -38,28 +38,35 @@ test('a price book change is logged with who, what, which record and before/afte
   await expect(dialog).toHaveCount(0);
 });
 
-test('Product Team sees only their own activity; Admin sees everyone and filters by person', async ({
+test('product staff see only their own activity; Admin sees everyone and filters by person', async ({
   page,
 }) => {
   await signIn(page, ...ACCOUNTS.admin);
   await signOut(page);
-  await signIn(page, ...ACCOUNTS.product);
+  await signIn(page, ...ACCOUNTS.manager);
   await openActivity(page);
   await expect(page.getByText('You see your own activity.')).toBeVisible();
   await expect(page.getByLabel('Person')).toHaveCount(0);
   const people = await rows(page).locator('td:nth-child(2)').allTextContents();
   expect(people.length).toBeGreaterThan(0);
-  expect(people.every((p) => p.includes('productteam'))).toBe(true);
+  expect(people[0]).toContain('productmanager');
+  // Earlier test runs may have used this account id for other test accounts; never these.
+  expect(people.some((p) => /Demo (Admin|Accountant|Product Head)/.test(p))).toBe(false);
+  await signOut(page);
+
+  await signIn(page, ...ACCOUNTS.product);
+  await openActivity(page);
+  await expect(page.getByText('You see your own activity and your team’s.')).toBeVisible();
   await signOut(page);
 
   await signIn(page, ...ACCOUNTS.admin);
   await openActivity(page);
   await expect(page.getByText("You see every account's activity.")).toBeVisible();
-  await page.getByLabel('Person').selectOption('productteam');
+  await page.getByLabel('Person').selectOption('productmanager');
   await page.getByLabel('Action').selectOption('auth.signed-out');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(rows(page).first()).toContainText('Signed out');
-  await expect(rows(page).first()).toContainText('Demo Product Lead');
+  await expect(rows(page).first()).toContainText('Demo Product Manager');
   await page.getByRole('button', { name: 'Clear' }).click();
   await expect(rows(page).first()).toContainText('Demo Admin');
 });

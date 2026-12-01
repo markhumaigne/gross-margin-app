@@ -36,8 +36,8 @@ export class PricingController {
 
   @Get('pricing')
   @RequirePermission('price-books', 'calculator')
-  snapshot(): Promise<PricingSnapshot> {
-    return this.pricing.snapshot();
+  snapshot(@CurrentUser() viewer: UserAccount): Promise<PricingSnapshot> {
+    return this.pricing.snapshot(viewer);
   }
 
   @Post('price-books')
@@ -49,6 +49,7 @@ export class PricingController {
   }
 
   @Post('price-books/import')
+  @RequirePermission('price-book-import')
   importBook(
     @CurrentUser() actor: UserAccount,
     @Body() body: PriceBookImportRequest,

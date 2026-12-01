@@ -13,7 +13,9 @@ import './db-schema';
 import './db-calculation';
 import './db-auth';
 import './db-accounts';
+import './db-product-accounts';
 import './db-pricing';
+import './db-price-access';
 import './db-activity';
 
 void runAll().then(() => process.exit(process.exitCode ?? 0));

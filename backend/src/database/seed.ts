@@ -21,11 +21,22 @@ async function insertSeed(db: Prisma.TransactionClient, hashes: string[]): Promi
       passwordHash: hashes[i],
       role: u.role,
       active: u.active,
+      resignedAt: u.resignedAt ? new Date(u.resignedAt) : null,
     })),
   });
   const rows = SEED_PRICE_BOOKS.map(bookToRows);
   await db.priceBook.createMany({ data: rows.map((r) => r.book) });
   await db.priceBookEntry.createMany({ data: rows.flatMap((r) => r.entries) });
+  await db.priceTypeGrant.createMany({
+    data: SEED_USERS.flatMap((u) =>
+      (u.access?.types ?? []).map((priceType) => ({ userId: u.id, priceType })),
+    ),
+  });
+  await db.priceBookGrant.createMany({
+    data: SEED_USERS.flatMap((u) =>
+      (u.access?.priceIds ?? []).map((priceBookId) => ({ userId: u.id, priceBookId })),
+    ),
+  });
 }
 
 /** Seeds the demo data only into an empty database; existing accounts are never touched. */

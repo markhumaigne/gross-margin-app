@@ -13,15 +13,17 @@ import {
 import { manilaFileStamp } from '../../shared/domain/dates';
 import { activityScope, ROLE_LABELS } from '../../shared/domain/roles';
 
-test('Admin and Accounting Head see every entry; Product Team only their own', () => {
+test('Admin and Accounting Head see every entry; product staff only their own', () => {
   assert.equal(activityScope('admin'), 'all');
   assert.equal(activityScope('accounting-head'), 'all');
-  assert.equal(activityScope('product-team'), 'own');
+  assert.equal(activityScope('product-head'), 'team');
+  assert.equal(activityScope('product-manager'), 'own');
+  assert.equal(activityScope('product-assistant'), 'own');
   for (const role of Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[])
     assert.ok(['all', 'team', 'own'].includes(activityScope(role)));
-  const own = activityVisibility({ id: 'u-3', role: 'product-team' });
-  assert.deepEqual(own, { kind: 'own', actorId: 'u-3' });
-  assert.ok(canSeeActivity(own, { actorId: 'u-3', actorRole: 'product-team' }));
+  const own = activityVisibility({ id: 'u-4', role: 'product-manager' });
+  assert.deepEqual(own, { kind: 'own', actorId: 'u-4' });
+  assert.ok(canSeeActivity(own, { actorId: 'u-4', actorRole: 'product-manager' }));
   assert.ok(!canSeeActivity(own, { actorId: 'u-1', actorRole: 'admin' }));
   assert.ok(!canSeeActivity(own, { actorId: null, actorRole: null }));
   assert.ok(
@@ -33,10 +35,26 @@ test('Admin and Accounting Head see every entry; Product Team only their own', (
 });
 
 test('a team viewer sees their own entries and those of the roles they manage', () => {
-  const team = { kind: 'team' as const, actorId: 'u-9', roles: ['product-team' as const] };
+  const team = { kind: 'team' as const, actorId: 'u-9', roles: ['product-manager' as const] };
   assert.ok(canSeeActivity(team, { actorId: 'u-9', actorRole: 'admin' }));
-  assert.ok(canSeeActivity(team, { actorId: 'u-3', actorRole: 'product-team' }));
+  assert.ok(canSeeActivity(team, { actorId: 'u-4', actorRole: 'product-manager' }));
   assert.ok(!canSeeActivity(team, { actorId: 'u-1', actorRole: 'admin' }));
+});
+
+test('the Product Head sees their team and earlier Product Heads, not Admins', () => {
+  const head = activityVisibility({ id: 'u-3', role: 'product-head' });
+  assert.deepEqual(head, {
+    kind: 'team',
+    actorId: 'u-3',
+    roles: ['product-head', 'product-manager', 'product-assistant', 'product-team'],
+  });
+  // Entries written before the migration keep the retired Product Team role.
+  assert.ok(canSeeActivity(head, { actorId: 'u-8', actorRole: 'product-team' as never }));
+  assert.ok(canSeeActivity(head, { actorId: 'u-4', actorRole: 'product-manager' }));
+  assert.ok(canSeeActivity(head, { actorId: 'u-5', actorRole: 'product-assistant' }));
+  assert.ok(canSeeActivity(head, { actorId: 'u-8', actorRole: 'product-head' }));
+  assert.ok(!canSeeActivity(head, { actorId: 'u-1', actorRole: 'admin' }));
+  assert.ok(!canSeeActivity(head, { actorId: 'u-2', actorRole: 'accounting-head' }));
 });
 
 test('dates are Philippine calendar days: from local midnight to the next one', () => {
@@ -56,7 +74,7 @@ test('filters from the browser are checked and trimmed', () => {
   assert.deepEqual(
     validateActivityFilter({
       person: ' admin ',
-      role: 'product-team',
+      role: 'product-manager',
       action: 'price-book.deleted',
       record: ' PS000015 ',
       from: '2026-11-01',
@@ -66,7 +84,7 @@ test('filters from the browser are checked and trimmed', () => {
     }),
     {
       person: 'admin',
-      role: 'product-team',
+      role: 'product-manager',
       action: 'price-book.deleted',
       record: 'PS000015',
       from: '2026-11-01',
