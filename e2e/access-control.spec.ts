@@ -63,13 +63,30 @@ test('Accounting Head cannot open Price Books or accounts', async ({ page }) => 
   }
 });
 
-test('Product Team cannot open accounting reports or accounts', async ({ page }) => {
+test('the Product Head manages accounts but cannot open the calculator', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.product);
   await expect(page).toHaveURL(/\/price-books$/);
-  expect(await navLinks(page)).toEqual(['Price books', 'Activity log']);
-  for (const url of ['/calculator', '/sales-report', '/users']) {
+  expect(await navLinks(page)).toEqual(['Price books', 'User accounts', 'Activity log']);
+  await navigateInApp(page, '/users');
+  await expect(page.getByRole('heading', { level: 1, name: 'User accounts' })).toBeVisible();
+  for (const url of ['/calculator', '/sales-report']) {
     await navigateInApp(page, url);
     await expect(page).toHaveURL(/\/forbidden$/);
+  }
+});
+
+test('Product Managers and Product Assistants open only price books and activity', async ({
+  page,
+}) => {
+  for (const account of [ACCOUNTS.manager, ACCOUNTS.assistant]) {
+    await signIn(page, ...account);
+    await expect(page).toHaveURL(/\/price-books$/);
+    expect(await navLinks(page)).toEqual(['Price books', 'Activity log']);
+    for (const url of ['/calculator', '/sales-report', '/users']) {
+      await navigateInApp(page, url);
+      await expect(page).toHaveURL(/\/forbidden$/);
+    }
+    await signOut(page);
   }
 });
 

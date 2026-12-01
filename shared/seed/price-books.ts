@@ -55,7 +55,7 @@ export const SEED_PRICE_BOOKS: readonly PriceBook[] = [
       },
     ],
     updatedAt: '2026-10-05T01:30:00.000Z',
-    updatedBy: 'Demo Product Lead',
+    updatedBy: 'Demo Product Head',
   },
   {
     id: 'PL000030',
@@ -107,7 +107,7 @@ export const SEED_PRICE_BOOKS: readonly PriceBook[] = [
       },
     ],
     updatedAt: '2026-10-28T06:15:00.000Z',
-    updatedBy: 'Demo Product Lead',
+    updatedBy: 'Demo Product Head',
   },
   {
     id: 'PL000034',
@@ -159,6 +159,6 @@ export const SEED_PRICE_BOOKS: readonly PriceBook[] = [
       },
     ],
     updatedAt: '2026-11-12T03:45:00.000Z',
-    updatedBy: 'Demo Product Lead',
+    updatedBy: 'Demo Product Head',
   },
 ];

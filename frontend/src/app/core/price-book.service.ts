@@ -26,6 +26,7 @@ export class PriceBookService {
   private readonly http = inject(HttpClient);
   private readonly workspace = inject(PricingWorkspaceService);
   readonly books = this.workspace.books;
+  readonly access = this.workspace.access;
   readonly loadError = this.workspace.error;
 
   /**
@@ -78,9 +79,7 @@ export class PriceBookService {
     if (editingId === null) {
       return this.written(this.http.post<PriceBookWriteResponse>('/api/price-books', draft));
     }
-    const body: SavePriceBookRequest = expectedUpdatedAt
-      ? { draft, expectedUpdatedAt }
-      : { draft };
+    const body: SavePriceBookRequest = expectedUpdatedAt ? { draft, expectedUpdatedAt } : { draft };
     return this.written(
       this.http.put<PriceBookWriteResponse>(
         `/api/price-books/${encodeURIComponent(editingId)}`,
@@ -100,10 +99,9 @@ export class PriceBookService {
 
   setActive(id: string, active: boolean): Promise<Result<PriceBook>> {
     return this.written(
-      this.http.patch<PriceBookWriteResponse>(
-        `/api/price-books/${encodeURIComponent(id)}/active`,
-        { active },
-      ),
+      this.http.patch<PriceBookWriteResponse>(`/api/price-books/${encodeURIComponent(id)}/active`, {
+        active,
+      }),
     );
   }
 

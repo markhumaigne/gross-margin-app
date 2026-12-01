@@ -33,9 +33,14 @@ async function setup() {
     since: now,
     admin: await user('u-1'),
     accountant: await user('u-2'),
-    product: await user('u-3'),
+    product: await user('u-4'),
     accounts: new AccountsService(prisma, repository, activity),
-    pricing: new PricingService(prisma, new PricingRepository(prisma), activity),
+    pricing: new PricingService(
+      prisma,
+      new PricingRepository(prisma),
+      activity,
+      new AccountsRepository(prisma),
+    ),
     auth: new AuthService(repository, new TokenService(), activity),
   };
 }
@@ -151,8 +156,8 @@ test('an account change is not saved when its log entry cannot be', async () => 
     activity.record = async () => {
       throw new Error('log unavailable');
     };
-    await assert.rejects(accounts.setActive(admin, 'u-3', false), /log unavailable/);
-    assert.equal((await db.user.findUniqueOrThrow({ where: { id: 'u-3' } })).active, true);
+    await assert.rejects(accounts.setActive(admin, 'u-4', false), /log unavailable/);
+    assert.equal((await db.user.findUniqueOrThrow({ where: { id: 'u-4' } })).active, true);
   } finally {
     await db.$disconnect();
   }
@@ -161,7 +166,7 @@ test('an account change is not saved when its log entry cannot be', async () => 
 test('price book edits are logged per kind of change, with before and after values', async () => {
   const { db, pricing, product, since } = await setup();
   try {
-    const stored = (await pricing.snapshot()).books.find((b) => b.id === 'PL000030')!;
+    const stored = (await pricing.snapshot(product)).books.find((b) => b.id === 'PL000030')!;
     const draft = draftFromBook(stored);
     draft.entries[0].manual.netPrice = '2495';
     draft.entries.pop();
@@ -173,8 +178,8 @@ test('price book edits are logged per kind of change, with before and after valu
       ['price-book.products-removed', 'price-book.prices-changed', 'price-book.deactivated'],
     );
     assert.ok(entries.every((e) => e.targets[0] === 'PL000030' && e.result === 'succeeded'));
-    assert.ok(entries.every((e) => e.actorName === 'Demo Product Lead'));
-    assert.ok(entries.every((e) => e.actorRole === 'product-team'));
+    assert.ok(entries.every((e) => e.actorName === 'Demo Product Manager'));
+    assert.ok(entries.every((e) => e.actorRole === 'product-manager'));
     const price = (entries[1].changes as { field: string; after: string }[])[0];
     assert.equal(price.field, 'Net Price');
     assert.equal(price.after, '₱2,495.00');
@@ -190,7 +195,7 @@ test('refused actions are logged and change nothing', async () => {
   const { db, pricing, accounts, admin, product, since } = await setup();
   try {
     await assert.rejects(accounts.setActive(admin, 'u-1', false));
-    const stored = (await pricing.snapshot()).books.find((b) => b.id === 'PL000013')!;
+    const stored = (await pricing.snapshot(product)).books.find((b) => b.id === 'PL000013')!;
     await assert.rejects(
       pricing.update(product, 'PL000013', draftFromBook(stored), '2000-01-01T00:00:00.000Z'),
       (e: { status?: number }) => e.status === 409,
@@ -216,15 +221,22 @@ test('entries keep the name and role a person had at the time', async () => {
   const { db, accounts, auth, admin, since } = await setup();
   try {
     await auth.signIn('accounting', 'Accounting123!');
-    await accounts.transferAccountingHead(admin, 'u-3', 'product-team');
+    await accounts.transferAccountingHead(admin, 'u-4', 'product-manager');
     const [signIn, transfer] = await newEntries(db, since);
     assert.equal(signIn.action, 'auth.signed-in');
     assert.equal(signIn.actorRole, 'accounting-head');
     assert.equal(transfer.action, 'account.accounting-head-transferred');
-    assert.deepEqual(transfer.targets, ['productteam', 'accounting']);
+    assert.deepEqual(transfer.targets, ['productmanager', 'accounting']);
     assert.deepEqual(transfer.changes, [
-      { field: 'Role', item: 'accounting', before: 'Accounting Head', after: 'Product Team' },
-      { field: 'Role', item: 'productteam', before: 'Product Team', after: 'Accounting Head' },
+      { field: 'Role', item: 'accounting', before: 'Accounting Head', after: 'Product Manager' },
+      {
+        field: 'Role',
+        item: 'productmanager',
+        before: 'Product Manager',
+        after: 'Accounting Head',
+      },
+      // Leaving Product Manager takes its price book access with it.
+      { field: 'Price ID types', item: 'productmanager', before: 'PL', after: null },
     ]);
     // The account changed afterwards; its earlier entry did not.
     const again = await db.activityLog.findUniqueOrThrow({ where: { id: signIn.id } });
@@ -256,16 +268,16 @@ test('Admin and Accounting Head see every entry; others see only their own', asy
   const { db, activity, pricing, accounts, admin, accountant, product, since } = await setup();
   try {
     await pricing.setActive(product, 'PL000030', false);
-    await accounts.setActive(admin, 'u-3', true);
+    await accounts.setActive(admin, 'u-4', true);
     const today = since.toISOString().slice(0, 10);
     const filter = { from: today };
     const ids = async (viewer: UserAccount) =>
       (await activity.list(viewer, filter)).entries
         .filter((e) => new Date(e.occurredAt) >= since)
         .map((e) => e.actorUsername);
-    assert.deepEqual(await ids(admin), ['admin', 'productteam']);
-    assert.deepEqual(await ids(accountant), ['admin', 'productteam']);
-    assert.deepEqual(await ids(product), ['productteam']);
+    assert.deepEqual(await ids(admin), ['admin', 'productmanager']);
+    assert.deepEqual(await ids(accountant), ['admin', 'productmanager']);
+    assert.deepEqual(await ids(product), ['productmanager']);
     // The API refuses someone else's entry as "not found", not just the screen.
     const adminEntry = (await newEntries(db, since)).find((e) => e.actorId === 'u-1')!;
     await assert.rejects(
@@ -275,12 +287,38 @@ test('Admin and Accounting Head see every entry; others see only their own', asy
     assert.equal((await activity.find(admin, adminEntry.id.toString())).actorUsername, 'admin');
     const exported = await activity.entriesForExport(product, filter);
     assert.ok(exported.length >= 1);
-    assert.ok(exported.every((r) => r.actorId === 'u-3'));
-    const people = await activity.people(product);
-    assert.deepEqual(
-      people.map((p) => p.username),
-      ['productteam'],
+    assert.ok(exported.every((r) => r.actorId === 'u-4'));
+    // The log outlives test resets, so earlier runs' accounts may share this id; only this
+    // viewer's own id may appear, never anyone else's.
+    const people = (await activity.people(product)).map((p) => p.username);
+    assert.ok(people.includes('productmanager'));
+    assert.ok(!people.includes('admin') && !people.includes('accounting'));
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('the Product Head sees their team’s entries, not an Admin’s', async () => {
+  const { db, activity, pricing, accounts, admin, product, since } = await setup();
+  try {
+    await pricing.setActive(product, 'PL000030', false);
+    await accounts.setActive(admin, 'u-5', false);
+    const head = (await new AccountsRepository(db as unknown as PrismaService).findById('u-3'))!;
+    const today = since.toISOString().slice(0, 10);
+    const seen = (await activity.list(head, { from: today })).entries.filter(
+      (e) => new Date(e.occurredAt) >= since,
     );
+    assert.deepEqual(
+      seen.map((e) => [e.actorUsername, e.action]),
+      [['productmanager', 'price-book.deactivated']],
+    );
+    const adminEntry = (await newEntries(db, since)).find((e) => e.actorId === 'u-1')!;
+    await assert.rejects(
+      activity.find(head, adminEntry.id.toString()),
+      (e: { status?: number }) => e.status === 404,
+    );
+    const exported = await activity.entriesForExport(head, { from: today });
+    assert.ok(exported.every((r) => r.actorId !== 'u-1'));
   } finally {
     await db.$disconnect();
   }
@@ -290,13 +328,13 @@ test('the list filters by person, role, action, record, date and result', async 
   const { db, activity, pricing, accounts, admin, product, since } = await setup();
   try {
     await pricing.setActive(product, 'PL000030', false);
-    await accounts.changeRole(admin, 'u-3', 'admin');
+    await accounts.changeRole(admin, 'u-4', 'admin');
     await assert.rejects(accounts.setActive(admin, 'u-1', false));
     const fresh = async (filter: Parameters<ActivityLogService['list']>[1]) =>
       (await activity.list(admin, filter)).entries
         .filter((e) => new Date(e.occurredAt) >= since)
         .map((e) => e.action);
-    assert.deepEqual(await fresh({ person: 'PRODUCTTEAM' }), ['price-book.deactivated']);
+    assert.deepEqual(await fresh({ person: 'PRODUCTMANAGER' }), ['price-book.deactivated']);
     assert.deepEqual(await fresh({ person: 'product%' }), []);
     assert.deepEqual(await fresh({ role: 'admin' }), [
       'account.deactivated',
@@ -304,7 +342,7 @@ test('the list filters by person, role, action, record, date and result', async 
     ]);
     assert.deepEqual(await fresh({ action: 'account.role-changed' }), ['account.role-changed']);
     assert.deepEqual(await fresh({ record: 'pl000030' }), ['price-book.deactivated']);
-    assert.deepEqual(await fresh({ record: 'productteam' }), ['account.role-changed']);
+    assert.deepEqual(await fresh({ record: 'productmanager' }), ['account.role-changed']);
     assert.deepEqual(await fresh({ result: 'refused' }), ['account.deactivated']);
     assert.deepEqual(await fresh({ to: '2000-01-01' }), []);
     const page = await activity.list(admin, { action: 'account.role-changed' });

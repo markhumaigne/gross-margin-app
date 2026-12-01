@@ -1,3 +1,4 @@
+import type { PriceAccess } from './domain/price-access';
 import type { AssignableRole, Role } from './domain/roles';
 import type { BookImportSummary } from './domain/price-book-import';
 import type { PriceBook, PriceBookDraft, PricingSnapshot } from './domain/price-books';
@@ -25,6 +26,21 @@ export interface SetActiveRequest {
 export interface TransferAccountingHeadRequest {
   newHolderId: string;
   previousHolderRole: AssignableRole;
+}
+
+export type TransferProductHeadRequest = TransferAccountingHeadRequest;
+
+export interface RenameRequest {
+  displayName: string;
+}
+
+export interface ResetPasswordRequest {
+  password: string;
+}
+
+export interface SetAccessRequest extends PriceAccess {
+  /** The access the editor started from; a different stored access refuses the save (409). */
+  expected?: PriceAccess;
 }
 
 export interface SavePriceBookRequest {

@@ -138,21 +138,25 @@ test('a created book lists every value, a deleted book keeps a copy of them', ()
 test('account changes record name, role and status as they were and are', () => {
   const before = SEED_USERS.map(({ password: _p, ...u }) => u);
   const after = [
-    ...before.map((u) => (u.id === 'u-3' ? { ...u, role: 'admin' as const, active: false } : u)),
+    ...before.map((u) =>
+      u.id === 'u-1' ? { ...u, role: 'accounting-head' as const, active: false } : u,
+    ),
     {
-      id: 'u-4',
+      id: 'u-6',
       username: 'cashier',
       displayName: 'Cashier',
-      role: 'product-team' as const,
+      role: 'admin' as const,
       active: true,
+      resignedAt: null,
+      access: null,
     },
   ];
   assert.deepEqual(describeAccountChanges(before, after), [
-    { field: 'Role', item: 'productteam', before: 'Product Team', after: 'Admin' },
-    { field: 'Status', item: 'productteam', before: 'Active', after: 'Inactive' },
+    { field: 'Role', item: 'admin', before: 'Admin', after: 'Accounting Head' },
+    { field: 'Status', item: 'admin', before: 'Active', after: 'Inactive' },
     { field: 'Username', item: 'cashier', before: null, after: 'cashier' },
     { field: 'Name', item: 'cashier', before: null, after: 'Cashier' },
-    { field: 'Role', item: 'cashier', before: null, after: 'Product Team' },
+    { field: 'Role', item: 'cashier', before: null, after: 'Admin' },
     { field: 'Status', item: 'cashier', before: null, after: 'Active' },
   ]);
 });
@@ -163,8 +167,8 @@ test('the export lists each entry with its changes in Philippine time', async ()
     occurredAt: '2026-12-01T01:15:04.000Z',
     actorId: 'u-3',
     actorUsername: '=cmd',
-    actorName: 'Demo Product Lead',
-    actorRole: 'product-team',
+    actorName: 'Demo Product Head',
+    actorRole: 'product-head',
     action: 'price-book.prices-changed',
     targets: ['PS000015'],
     summary: 'PS000015 · Holiday Promo',
@@ -177,8 +181,8 @@ test('the export lists each entry with its changes in Philippine time', async ()
   assert.equal(changeLine(logged.changes[0]), 'Promo price (A-1): ₱2,795.00 → ₱2,495.00');
   assert.equal(describeFilter({}), 'None');
   assert.equal(
-    describeFilter({ role: 'product-team', action: 'price-book.deleted', from: '2026-11-01' }),
-    'Role: Product Team; Action: Deleted price book; From: 2026-11-01',
+    describeFilter({ role: 'product-head', action: 'price-book.deleted', from: '2026-11-01' }),
+    'Role: Product Head; Action: Deleted price book; From: 2026-11-01',
   );
   const buffer = await activityWorkbook([logged], { record: 'PS000015' }, 'Demo Admin', new Date());
   const workbook = new ExcelJS.Workbook();

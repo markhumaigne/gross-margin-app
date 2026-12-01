@@ -42,11 +42,17 @@ export class AuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthedRequest>();
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? /^Bearer (\S+)$/.exec(header)?.[1] : undefined;
-    const userId = token ? this.tokens.verify(token) : null;
-    const user = userId ? await this.accounts.findById(userId) : null;
+    const session = token ? this.tokens.verify(token) : null;
+    const found = session ? await this.accounts.findForSession(session.userId) : null;
+    const user = found?.account ?? null;
     // A missing or forged token names no one, so only refusals of a known account are logged.
     if (user && !user.active) await this.refused(user, request, SIGN_IN_AGAIN, 'inactive account');
     if (!user || !user.active) throw new UnauthorizedException(SIGN_IN_AGAIN);
+    // A password reset ends every session that started before it.
+    if (found?.passwordChangedAt && session!.issuedAt < found.passwordChangedAt.getTime()) {
+      await this.refused(user, request, SIGN_IN_AGAIN, 'password reset');
+      throw new UnauthorizedException(SIGN_IN_AGAIN);
+    }
     request.user = user;
 
     const required = this.reflector.getAllAndOverride<Permission[] | undefined>(

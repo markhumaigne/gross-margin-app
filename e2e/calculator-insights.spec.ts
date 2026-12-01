@@ -93,7 +93,7 @@ test('price book changes flow to the calculator without recalculating (Admin, ke
   );
 });
 
-test('Product Team change reaches Accounting after sign-in; sample download works', async ({
+test('a Product Head change reaches Accounting after sign-in; sample download works', async ({
   page,
 }) => {
   await signIn(page, ...ACCOUNTS.product);
@@ -200,13 +200,13 @@ test('a stale edit is refused and keeps the draft', async ({ page, context }) =>
   await expect(other.getByRole('status')).toContainText('saved');
   await page.getByRole('button', { name: 'Save price book' }).click();
   await expect(page.getByRole('alert').first()).toContainText(
-    'was changed by Demo Product Lead after you opened it',
+    'was changed by Demo Product Head after you opened it',
   );
   await expect(row(page)).toContainText('₱5,695.00');
   await expect(page).toHaveURL(/\/price-books\/PL000013\/edit$/);
 });
 
-test('an open Accounting tab receives newly saved Product Team prices', async ({
+test('an open Accounting tab receives newly saved Product Head prices', async ({
   page,
   context,
 }) => {

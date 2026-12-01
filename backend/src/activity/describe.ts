@@ -3,7 +3,7 @@ import { productIdKey } from '../../../shared/domain/manual-products';
 import type { PriceBook } from '../../../shared/domain/price-books';
 import type { PriceBookEntry } from '../../../shared/domain/pricing';
 import { ROLE_LABELS } from '../../../shared/domain/roles';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import { accountStatus, UserAccount } from '../../../shared/domain/user-accounts';
 
 const PESO = new Intl.NumberFormat('en-PH', {
   style: 'currency',
@@ -156,15 +156,39 @@ export function describeImport(before: PriceBook | undefined, after: PriceBook):
   return describeBookEdit(before, after).flatMap((e) => e.changes);
 }
 
-/** "productteam (Demo Product Lead)" */
+/** "productteam (Demo Product Head)" */
 export const accountLabel = (user: Pick<UserAccount, 'username' | 'displayName'>): string =>
   `${user.username} (${user.displayName})`;
+
+const STATUS_LABELS = { active: 'Active', inactive: 'Inactive', resigned: 'Resigned' } as const;
 
 const ACCOUNT_FIELDS: readonly Field<UserAccount>[] = [
   ['Name', (u) => u.displayName],
   ['Role', (u) => ROLE_LABELS[u.role] ?? u.role],
-  ['Status', (u) => status(u.active)],
+  ['Status', (u) => STATUS_LABELS[accountStatus(u)]],
 ];
+
+/** The fields of an access change: "Price ID types" and one "Price ID" row per grant. */
+export const ACCESS_FIELDS: readonly string[] = ['Price ID types', 'Price ID'];
+
+/** Types before/after, then each Price ID revoked and each granted (sorted). */
+function describeAccess(
+  before: UserAccount['access'],
+  after: UserAccount['access'],
+  item: string,
+): ActivityChange[] {
+  const types = (a: UserAccount['access']) => (a?.types.length ? a.types.join(', ') : null);
+  const changes: ActivityChange[] = [];
+  if (types(before) !== types(after))
+    changes.push({ field: 'Price ID types', item, before: types(before), after: types(after) });
+  const had = new Set(before?.priceIds ?? []);
+  const has = new Set(after?.priceIds ?? []);
+  for (const id of [...had].sort())
+    if (!has.has(id)) changes.push({ field: 'Price ID', item, before: id, after: null });
+  for (const id of [...has].sort())
+    if (!had.has(id)) changes.push({ field: 'Price ID', item, before: null, after: id });
+  return changes;
+}
 
 /** Before/after values of every account an account change created or changed. */
 export function describeAccountChanges(
@@ -183,7 +207,11 @@ export function describeAccountChanges(
           before: null,
           after: read(user),
         })),
+        ...describeAccess(null, user.access, user.username),
       ];
-    return compare(ACCOUNT_FIELDS, previous, user, user.username);
+    return [
+      ...compare(ACCOUNT_FIELDS, previous, user, user.username),
+      ...describeAccess(previous.access, user.access, user.username),
+    ];
   });
 }

@@ -1,4 +1,5 @@
-// Only user accounts, price books and the activity log are stored here.
+// Only user accounts (with their price book access), price books and the activity log are stored
+// here.
 // Sales Reports, calculation results and generated workbooks are never stored; the activity log
 // keeps file names and totals only.
 
@@ -13,20 +14,52 @@ datasource db {
   provider = "postgresql"
 }
 
-/// Role is 'admin' | 'accounting-head' | 'product-team' (CHECK constraint in the migration).
-/// Usernames are unique case-insensitively and only one row may hold 'accounting-head'
-/// (expression and partial unique indexes in the migration).
+/// Role is 'admin' | 'accounting-head' | 'product-head' | 'product-manager' | 'product-assistant'
+/// (CHECK constraint in the migration). Usernames are unique case-insensitively and at most one row
+/// may hold 'accounting-head' and one 'product-head' (expression and partial unique indexes in the
+/// migrations). A resigned account is never active (CHECK).
 model User {
-  id           String   @id
-  username     String
-  displayName  String   @map("display_name")
-  passwordHash String   @map("password_hash")
-  role         String
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String           @id
+  username          String
+  /// The name of the person who uses the account.
+  displayName       String           @map("display_name")
+  passwordHash      String           @map("password_hash")
+  role              String
+  active            Boolean          @default(true)
+  /// When the person resigned; resigned accounts stay for their name and history.
+  resignedAt        DateTime?        @map("resigned_at") @db.Timestamptz(3)
+  /// Tokens issued before the last password reset are refused.
+  passwordChangedAt DateTime?        @map("password_changed_at") @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  typeGrants        PriceTypeGrant[]
+  bookGrants        PriceBookGrant[]
 
   @@map("users")
+}
+
+/// A Product Manager or Product Assistant may work on every price book of this type.
+/// price_type is 'PL' | 'PS' | 'PI' (CHECK in the migration).
+model PriceTypeGrant {
+  userId    String @map("user_id")
+  priceType String @map("price_type")
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, priceType])
+  @@map("price_type_grants")
+}
+
+/// A Product Manager or Product Assistant may work on this one price book. Deleting the book
+/// deletes the grant, so a reused Price ID never inherits someone's access.
+model PriceBookGrant {
+  userId      String    @map("user_id")
+  priceBookId String    @map("price_book_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  priceBook   PriceBook @relation(fields: [priceBookId], references: [id], onDelete: Cascade)
+
+  @@id([userId, priceBookId])
+  @@index([priceBookId])
+  @@map("price_book_grants")
 }
 
 /// id is the POS Price ID (PL/PS/PI + 6 digits, CHECK in the migration).
@@ -41,6 +74,7 @@ model PriceBook {
   updatedAt      DateTime         @map("updated_at") @db.Timestamptz(3)
   updatedBy      String           @map("updated_by")
   entries        PriceBookEntry[]
+  grants         PriceBookGrant[]
 
   @@map("price_books")
 }

@@ -37,6 +37,7 @@ const entryDraft = z
 export const draftSchema = z
   .object({
     autoId: z.boolean(),
+    autoPrefix: z.enum(['PL', 'PS', 'PI']).optional(),
     id,
     name: text,
     description: text,

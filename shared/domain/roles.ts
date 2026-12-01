@@ -1,24 +1,49 @@
-export type Role = 'admin' | 'accounting-head' | 'product-team';
-/** Roles an Admin may hand out directly; Accounting Head is only ever transferred. */
-export type AssignableRole = Exclude<Role, 'accounting-head'>;
-export type Permission = 'calculator' | 'price-books' | 'users';
+export type Role =
+  'admin' | 'accounting-head' | 'product-head' | 'product-manager' | 'product-assistant';
+/**
+ * Roles that can be handed out directly. Accounting Head and Product Head (one holder each) are
+ * only ever transferred.
+ */
+export type AssignableRole = Exclude<Role, 'accounting-head' | 'product-head'>;
+export type Permission = 'calculator' | 'price-books' | 'price-book-import' | 'users';
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Admin',
   'accounting-head': 'Accounting Head',
-  'product-team': 'Product Team',
+  'product-head': 'Product Head',
+  'product-manager': 'Product Manager',
+  'product-assistant': 'Product Assistant',
 };
 
+/**
+ * `users` opens User accounts; which accounts and actions each role gets there comes from
+ * `manageableRoles` in user-accounts.ts.
+ */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  admin: ['calculator', 'price-books', 'users'],
+  admin: ['calculator', 'price-books', 'price-book-import', 'users'],
   'accounting-head': ['calculator'],
-  'product-team': ['price-books'],
+  'product-head': ['price-books', 'price-book-import', 'users'],
+  'product-manager': ['price-books'],
+  'product-assistant': ['price-books'],
 };
+
+/**
+ * Product Managers and Product Assistants: they work only on the price books the Product Head
+ * gave them, and the Product Head manages their accounts.
+ */
+export const PRODUCT_STAFF_ROLES = ['product-manager', 'product-assistant'] as const;
+export type ProductStaffRole = (typeof PRODUCT_STAFF_ROLES)[number];
+
+export function isProductStaff(role: Role | null | undefined): role is ProductStaffRole {
+  return role === 'product-manager' || role === 'product-assistant';
+}
 
 const HOME_PATHS: Record<Role, string> = {
   admin: '/calculator',
   'accounting-head': '/calculator',
-  'product-team': '/price-books',
+  'product-head': '/price-books',
+  'product-manager': '/price-books',
+  'product-assistant': '/price-books',
 };
 
 const PERMISSION_SEGMENTS: Record<string, Permission> = {
@@ -38,24 +63,31 @@ export type ActivityScope = 'all' | 'team' | 'own';
 const ACTIVITY_SCOPES: Record<Role, ActivityScope> = {
   admin: 'all',
   'accounting-head': 'all',
-  'product-team': 'own',
+  'product-head': 'team',
+  'product-manager': 'own',
+  'product-assistant': 'own',
 };
 
 /**
- * The roles a `team` viewer manages, whose entries they see besides their own. No current role
- * has a team; the Product Head (issue #3) will see its Product Managers and Product Assistants.
+ * The roles a `team` viewer manages, whose entries they see besides their own. The Product Head
+ * sees their Product Managers and Product Assistants, and earlier Product Heads (so grants,
+ * resets and resignations made before a transfer stay visible), including entries written before
+ * the product roles existed, which keep the retired 'product-team' role.
  */
-const TEAM_ROLES: Record<Role, readonly Role[]> = {
+const TEAM_ROLES: Record<Role, readonly string[]> = {
   admin: [],
   'accounting-head': [],
-  'product-team': [],
+  'product-head': ['product-head', 'product-manager', 'product-assistant', 'product-team'],
+  'product-manager': [],
+  'product-assistant': [],
 };
 
 export function activityScope(role: Role): ActivityScope {
   return ACTIVITY_SCOPES[role];
 }
 
-export function teamRoles(role: Role): readonly Role[] {
+/** Roles as stored on log entries, so retired roles can be included. */
+export function teamRoles(role: Role): readonly string[] {
   return TEAM_ROLES[role];
 }
 
@@ -72,4 +104,12 @@ export function pathPermission(url: string): Permission | null {
   const path = url.split(/[?#]/)[0];
   const segment = path.split('/').filter(Boolean)[0] ?? '';
   return PERMISSION_SEGMENTS[segment] ?? null;
+}
+
+/** Roles that no longer exist but still appear on older activity log entries. */
+const RETIRED_ROLE_LABELS: Record<string, string> = { 'product-team': 'Product Team' };
+
+/** A role's label for display, including retired roles; '' for none. */
+export function roleLabel(role: string | null | undefined): string {
+  return role ? (ROLE_LABELS[role as Role] ?? RETIRED_ROLE_LABELS[role] ?? role) : '';
 }

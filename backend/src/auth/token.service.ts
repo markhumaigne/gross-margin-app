@@ -3,7 +3,17 @@ import jwt from 'jsonwebtoken';
 
 const EXPIRY = '12h';
 
-/** Signs and verifies session tokens: HS256, `sub` = user id, secret only from AUTH_SECRET. */
+/** A verified token: whose it is and when it was issued (ms since the epoch). */
+export interface Session {
+  userId: string;
+  issuedAt: number;
+}
+
+/**
+ * Signs and verifies session tokens: HS256, `sub` = user id, `ims` = issue time in milliseconds
+ * (JWT `iat` has whole seconds only, too coarse to compare with a password reset), secret only
+ * from AUTH_SECRET.
+ */
 @Injectable()
 export class TokenService {
   private secret(): string {
@@ -13,14 +23,21 @@ export class TokenService {
   }
 
   sign(userId: string): string {
-    return jwt.sign({}, this.secret(), { algorithm: 'HS256', subject: userId, expiresIn: EXPIRY });
+    return jwt.sign({ ims: Date.now() }, this.secret(), {
+      algorithm: 'HS256',
+      subject: userId,
+      expiresIn: EXPIRY,
+    });
   }
 
-  /** The user id the token was issued for, or null when it is invalid, expired or forged. */
-  verify(token: string): string | null {
+  /** Whose token it is and when it was issued, or null when it is invalid, expired or forged. */
+  verify(token: string): Session | null {
     try {
       const payload = jwt.verify(token, this.secret(), { algorithms: ['HS256'] });
-      return typeof payload === 'object' && typeof payload.sub === 'string' ? payload.sub : null;
+      if (typeof payload !== 'object' || typeof payload.sub !== 'string') return null;
+      const issuedAt =
+        typeof payload['ims'] === 'number' ? payload['ims'] : (payload.iat ?? 0) * 1000;
+      return { userId: payload.sub, issuedAt };
     } catch {
       return null;
     }

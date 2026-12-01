@@ -125,7 +125,7 @@
               <strong>{{ personLabel(entry) }}</strong>
               <small class="updated-by">{{ entry.actorUsername }}</small>
             </td>
-            <td class="nowrap">{{ entry.actorRole ? roleLabels[entry.actorRole] : '—' }}</td>
+            <td class="nowrap">{{ roleLabel(entry.actorRole) || '—' }}</td>
             <td>{{ actionLabel(entry.action) }}</td>
             <td class="activity-record">{{ entry.summary }}</td>
             <td>
@@ -195,7 +195,7 @@
         </div>
         <div>
           <dt>Role at the time</dt>
-          <dd>{{ entry.actorRole ? roleLabels[entry.actorRole] : '—' }}</dd>
+          <dd>{{ roleLabel(entry.actorRole) || '—' }}</dd>
         </div>
         <div>
           <dt>Result</dt>

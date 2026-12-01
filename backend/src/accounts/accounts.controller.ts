@@ -1,16 +1,50 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { z } from 'zod';
 import type {
   ChangeRoleRequest,
+  RenameRequest,
+  ResetPasswordRequest,
+  SetAccessRequest,
   SetActiveRequest,
   TransferAccountingHeadRequest,
+  TransferProductHeadRequest,
 } from '../../../shared/api';
 import type { NewUserDraft, UserAccount } from '../../../shared/domain/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
 import { AccountsService } from './accounts.service';
 
-const role = z.enum(['admin', 'accounting-head', 'product-team']);
-const assignableRole = z.enum(['admin', 'product-team']);
+const role = z.enum([
+  'admin',
+  'accounting-head',
+  'product-head',
+  'product-manager',
+  'product-assistant',
+]);
+const assignableRole = z.enum(['admin', 'product-manager', 'product-assistant']);
+const accessSchema = z
+  .object({
+    types: z.array(z.enum(['PL', 'PS', 'PI'])).max(3),
+    priceIds: z.array(z.string().trim().max(20)).max(2000),
+  })
+  .strict();
+
+const setAccessSchema = z
+  .object({
+    types: accessSchema.shape.types,
+    priceIds: accessSchema.shape.priceIds,
+    expected: accessSchema.optional(),
+  })
+  .strict();
 
 const draftSchema = z
   .object({
@@ -19,10 +53,13 @@ const draftSchema = z
     // Not trimmed: sign-in compares the password exactly as typed.
     password: z.string().max(200),
     role,
+    access: accessSchema.optional(),
   })
   .strict();
 const roleSchema = z.object({ role }).strict();
 const activeSchema = z.object({ active: z.boolean() }).strict();
+const nameSchema = z.object({ displayName: z.string().max(200) }).strict();
+const passwordSchema = z.object({ password: z.string().max(200) }).strict();
 const transferSchema = z
   .object({ newHolderId: z.string().trim().max(100), previousHolderRole: assignableRole })
   .strict();
@@ -33,14 +70,18 @@ function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
   return parsed.data;
 }
 
+/**
+ * Admins and the Product Head. Which accounts each one sees and may change is decided by the
+ * account rules (user-accounts.ts) in AccountsService, not here.
+ */
 @Controller('api/users')
 @RequirePermission('users')
 export class AccountsController {
   constructor(private readonly accounts: AccountsService) {}
 
   @Get()
-  list(): Promise<UserAccount[]> {
-    return this.accounts.list();
+  list(@CurrentUser() actor: UserAccount): Promise<UserAccount[]> {
+    return this.accounts.list(actor);
   }
 
   @Post()
@@ -55,6 +96,15 @@ export class AccountsController {
   ): Promise<UserAccount[]> {
     const { newHolderId, previousHolderRole } = parse(transferSchema, body);
     return this.accounts.transferAccountingHead(actor, newHolderId, previousHolderRole);
+  }
+
+  @Post('product-head')
+  transferProductHead(
+    @CurrentUser() actor: UserAccount,
+    @Body() body: TransferProductHeadRequest,
+  ): Promise<UserAccount[]> {
+    const { newHolderId, previousHolderRole } = parse(transferSchema, body);
+    return this.accounts.transferProductHead(actor, newHolderId, previousHolderRole);
   }
 
   @Patch(':id/role')
@@ -73,5 +123,40 @@ export class AccountsController {
     @Body() body: SetActiveRequest,
   ): Promise<UserAccount[]> {
     return this.accounts.setActive(actor, id, parse(activeSchema, body).active);
+  }
+
+  @Patch(':id/name')
+  rename(
+    @CurrentUser() actor: UserAccount,
+    @Param('id') id: string,
+    @Body() body: RenameRequest,
+  ): Promise<UserAccount[]> {
+    return this.accounts.rename(actor, id, parse(nameSchema, body).displayName);
+  }
+
+  @Post(':id/password')
+  @HttpCode(200)
+  resetPassword(
+    @CurrentUser() actor: UserAccount,
+    @Param('id') id: string,
+    @Body() body: ResetPasswordRequest,
+  ): Promise<UserAccount[]> {
+    return this.accounts.resetPassword(actor, id, parse(passwordSchema, body).password);
+  }
+
+  @Post(':id/resign')
+  @HttpCode(200)
+  resign(@CurrentUser() actor: UserAccount, @Param('id') id: string): Promise<UserAccount[]> {
+    return this.accounts.resign(actor, id);
+  }
+
+  @Put(':id/access')
+  setAccess(
+    @CurrentUser() actor: UserAccount,
+    @Param('id') id: string,
+    @Body() body: SetAccessRequest,
+  ): Promise<UserAccount[]> {
+    const { expected, ...access } = parse(setAccessSchema, body);
+    return this.accounts.setAccess(actor, id, access, expected);
   }
 }

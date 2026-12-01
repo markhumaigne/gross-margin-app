@@ -91,7 +91,9 @@ test('a calculation writes nothing to the database but its activity log entries'
           'activity_log',
           'activity_log_settings',
           'price_book_entries',
+          'price_book_grants',
           'price_books',
+          'price_type_grants',
           'users',
         ],
       );
