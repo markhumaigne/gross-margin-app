@@ -2,6 +2,19 @@
   <section class="section-card">
     <p>Loading price book…</p>
   </section>
+} @else if (cannotCreate()) {
+  <section class="section-card">
+    <div class="empty-state">
+      <h1 class="forbidden-title">You can't create price books.</h1>
+      <p>
+        Creating a price book needs access to a Price ID type (PS, PI or PL). Ask your Product Head
+        for access.
+      </p>
+      <a mat-stroked-button class="forbidden-action" routerLink="/price-books"
+        >Back to price books</a
+      >
+    </div>
+  </section>
 } @else if (notFound()) {
   <section class="section-card">
     <div class="empty-state">
@@ -14,7 +27,7 @@
         </svg>
       </div>
       <h1 class="forbidden-title">Price book not found.</h1>
-      <p>Check the Price ID and use the browser where this price book was saved.</p>
+      <p>Check the Price ID. You can only open price books you have access to.</p>
       <a mat-stroked-button class="forbidden-action" routerLink="/price-books"
         >Back to price books</a
       >
@@ -46,10 +59,14 @@
     <div class="heading-actions">
       @if (editable()) {
         <button mat-stroked-button type="button" (click)="cancel()">Cancel</button>
-        <button mat-flat-button type="button" [disabled]="busy()" (click)="save()">Save price book</button>
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="save()">
+          Save price book
+        </button>
       } @else {
         <a mat-button routerLink="/price-books">Back to price books</a>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="duplicate()">Duplicate</button>
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="duplicate()">
+          Duplicate
+        </button>
         <button mat-stroked-button type="button" [disabled]="busy()" (click)="toggleActive()">
           {{ book()?.active ? 'Deactivate' : 'Activate' }}
         </button>
@@ -105,10 +122,23 @@
               autocomplete="off"
               [disabled]="draft().autoId"
               [value]="draft().autoId ? '' : draft().id"
-              [placeholder]="draft().autoId ? nextId() + ' (auto)' : 'e.g. PL000123'"
+              [placeholder]="draft().autoId ? nextId() + ' (auto)' : idExample()"
               [class.invalid]="!!shownErrors().id"
               (input)="updateField('id', $event)"
             />
+            @if (draft().autoId) {
+              <select
+                class="inline-select auto-id-type"
+                aria-label="Automatic Price ID type"
+                (change)="updateAutoPrefix($event)"
+              >
+                @for (type of createTypes(); track type) {
+                  <option [value]="type" [selected]="type === (draft().autoPrefix ?? 'PL')">
+                    {{ type }} · {{ typeLabels[type] }}
+                  </option>
+                }
+              </select>
+            }
             @if (shownErrors().id; as message) {
               <small class="field-error">{{ message }}</small>
             }

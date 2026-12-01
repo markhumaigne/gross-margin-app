@@ -4,31 +4,49 @@
     <p>Create and manage selling and promotional price lists.</p>
   </div>
   <div class="heading-actions">
-    <input
-      #importInput
-      type="file"
-      class="sr-only"
-      accept=".xlsx,.xls,.csv"
-      multiple
-      aria-label="Import ZenPOS price book files"
-      (change)="importFiles($event)"
-    />
-    <button mat-button type="button" (click)="downloadSample()">Download sample price book</button>
-    <button mat-stroked-button type="button" [disabled]="importing()" (click)="importInput.click()">
-      {{ importing() ? 'Importing…' : 'Import ZenPOS price book' }}
-    </button>
-    <a mat-flat-button class="heading-action" routerLink="/price-books/new"
-      ><svg class="button-icon" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 3v10M3 8h10" /></svg
-      >New price book</a
-    >
+    @if (access().canImport) {
+      <input
+        #importInput
+        type="file"
+        class="sr-only"
+        accept=".xlsx,.xls,.csv"
+        multiple
+        aria-label="Import ZenPOS price book files"
+        (change)="importFiles($event)"
+      />
+      <button mat-button type="button" (click)="downloadSample()">
+        Download sample price book
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="importing()"
+        (click)="importInput.click()"
+      >
+        {{ importing() ? 'Importing…' : 'Import ZenPOS price book' }}
+      </button>
+    }
+    @if (canCreate()) {
+      <a mat-flat-button class="heading-action" routerLink="/price-books/new"
+        ><svg class="button-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 3v10M3 8h10" /></svg
+        >New price book</a
+      >
+    }
   </div>
 </header>
-<p class="subtle import-hint">
-  Import reads ZenPOS “Price Book” exports, one price book per file. A new Price ID creates a price
-  book; an existing one is updated from the file and keeps the Support you entered. Saved prices are
-  shared with Accounting in this browser and kept after refresh.
-</p>
+@if (access().canImport) {
+  <p class="subtle import-hint">
+    Import reads ZenPOS “Price Book” exports, one price book per file. A new Price ID creates a
+    price book; an existing one is updated from the file and keeps the Support you entered. Saved
+    prices are shared with Accounting and kept after refresh.
+  </p>
+} @else if (!access().all) {
+  <p class="subtle import-hint">
+    You see the price books your Product Head gave you access to. Price books you create or
+    duplicate are added to your access.
+  </p>
+}
 @if (error() || failedLines().length) {
   <div class="page-alert error-message" role="alert">
     @if (error()) {
@@ -164,7 +182,13 @@
           </tr>
         } @empty {
           <tr>
-            <td colspan="8" class="empty-table">No price books match your filters.</td>
+            <td colspan="8" class="empty-table">
+              {{
+                noAccess()
+                  ? 'You do not have access to any price books yet. Ask your Product Head.'
+                  : 'No price books match your filters.'
+              }}
+            </td>
           </tr>
         }
       </tbody>

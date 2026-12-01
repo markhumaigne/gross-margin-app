@@ -6,7 +6,11 @@ import { PriceBookService } from '../../core/price-book.service';
 import { PricingWorkspaceService } from '../../core/pricing-workspace.service';
 import { downloadSamplePriceBook } from '../../core/sample-download';
 import { formatImportSummary } from '../../../../../shared/domain/price-book-import';
-import { filterPriceBooks, PriceBook, StatusFilter } from '../../../../../shared/domain/price-books';
+import {
+  filterPriceBooks,
+  PriceBook,
+  StatusFilter,
+} from '../../../../../shared/domain/price-books';
 
 @Component({
   selector: 'app-price-book-list',
@@ -21,6 +25,13 @@ export class PriceBookListComponent implements OnInit {
   readonly status = signal<StatusFilter>('all');
   readonly books = computed(() =>
     filterPriceBooks(this.service.books(), this.query(), this.status()),
+  );
+  readonly access = this.service.access;
+  readonly canCreate = computed(() => this.access().createTypes.length > 0);
+  readonly loaded = this.workspace.loaded;
+  /** A Product Manager or Product Assistant who has not been given any price book yet. */
+  readonly noAccess = computed(
+    () => this.loaded() && !this.access().all && this.service.books().length === 0,
   );
   readonly notice = signal('');
   readonly error = signal('');

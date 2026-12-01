@@ -7,7 +7,10 @@ import { PriceBookService } from '../../core/price-book.service';
 import { PricingWorkspaceService } from '../../core/pricing-workspace.service';
 import { isIsoDate, todayInManila } from '../../../../../shared/domain/dates';
 import { parseMoney } from '../../../../../shared/domain/money';
-import { ManualProductDraft, MANUAL_PRODUCT_FIELDS } from '../../../../../shared/domain/manual-products';
+import {
+  ManualProductDraft,
+  MANUAL_PRODUCT_FIELDS,
+} from '../../../../../shared/domain/manual-products';
 import {
   draftFromBook,
   emptyDraft,
@@ -15,10 +18,14 @@ import {
   nextPriceBookId,
   isSupportBook,
   normalizePriceId,
+  PRICE_ID_PATTERN,
   PriceBookDraft,
   PriceBookErrors,
+  priceIdPrefix,
+  PriceIdPrefix,
   validatePriceBook,
 } from '../../../../../shared/domain/price-books';
+import { PRICE_TYPE_LABELS } from '../../../../../shared/domain/price-access';
 import { entryStatus, PriceBookEntryDraft } from '../../../../../shared/domain/pricing';
 import {
   marginAfterSupport,
@@ -75,13 +82,29 @@ export class PriceBookEditorComponent {
   readonly notice = signal('');
   readonly error = signal('');
 
-  readonly errors = computed(() =>
-    validatePriceBook(
-      this.draft(),
+  /** The Price ID types this person may create books in (the API enforces the same). */
+  readonly createTypes = computed(() => this.service.access().createTypes);
+  readonly typeLabels = PRICE_TYPE_LABELS;
+  /** e.g. "e.g. PS000123" for someone who may only create PS books. */
+  readonly idExample = computed(() => 'e.g. ' + (this.createTypes().at(0) ?? 'PL') + '000123');
+  readonly cannotCreate = computed(
+    () => this.loaded() && this.mode() === 'create' && this.createTypes().length === 0,
+  );
+  readonly errors = computed(() => {
+    const draft = this.draft();
+    const errors = validatePriceBook(
+      draft,
       this.service.books(),
       this.mode() === 'edit' ? this.bookId() : null,
-    ),
-  );
+    );
+    if (this.mode() === 'create' && !draft.autoId && !errors.id) {
+      const id = normalizePriceId(draft.id);
+      const types = this.createTypes();
+      if (PRICE_ID_PATTERN.test(id) && !types.includes(priceIdPrefix(id)))
+        return { ...errors, id: `You can create only ${types.join(', ')} price books.` };
+    }
+    return errors;
+  });
   readonly shownErrors = computed(() => (this.attempted() ? this.errors() : NO_ERRORS));
   readonly editable = computed(() => this.mode() !== 'view');
   readonly title = computed(() =>
@@ -138,11 +161,18 @@ export class PriceBookEditorComponent {
       .entries.filter((e) => e.productId !== this.editingProductId())
       .map((e) => e.productId),
   );
-  readonly nextId = computed(() => nextPriceBookId(this.service.books()));
+  readonly nextId = computed(() =>
+    nextPriceBookId(this.service.books(), this.draft().autoPrefix ?? 'PL'),
+  );
 
   updateAutoId(event: Event) {
     const autoId = (event.target as HTMLInputElement).checked;
     this.draft.update((d) => ({ ...d, autoId }));
+  }
+
+  updateAutoPrefix(event: Event) {
+    const autoPrefix = (event.target as HTMLSelectElement).value as PriceIdPrefix;
+    this.draft.update((d) => ({ ...d, autoPrefix }));
   }
 
   constructor() {
@@ -356,7 +386,16 @@ export class PriceBookEditorComponent {
 
   private load() {
     const book = this.book();
-    this.draft.set(book && this.mode() !== 'create' ? draftFromBook(book) : emptyDraft(this.today));
+    const types = this.createTypes();
+    this.draft.set(
+      book && this.mode() !== 'create'
+        ? draftFromBook(book)
+        : {
+            ...emptyDraft(this.today),
+            // PL unless this person may only create other types.
+            autoPrefix: types.includes('PL') ? 'PL' : (types[0] ?? 'PL'),
+          },
+    );
     this.openedUpdatedAt = book && this.mode() !== 'create' ? book.updatedAt : undefined;
     this.initialDraft = JSON.stringify(this.draft());
     this.attempted.set(false);
