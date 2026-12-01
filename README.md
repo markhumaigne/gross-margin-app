@@ -1,6 +1,6 @@
 # Sales Bank Rate Deduction Calculator
 
-A local Angular + NestJS application that reads **one Sales Report**, calculates product bank charges, subsidies and gross margins, and exports a formatted four-sheet workbook. Each product with a configured bank-payment match appears once in Item Bank Deductions. The main worksheet has exactly 21 columns, beginning with Product ID. Bank-rate configuration stays in local JSON and the current browser session. User accounts and price books are stored in a PostgreSQL database (Supabase) through Prisma; Sales Reports and calculation results are never stored (see **What is saved**).
+A local Angular + NestJS application that reads **one Sales Report**, calculates product bank charges, subsidies and gross margins, and exports a formatted four-sheet workbook. Each product with a configured bank-payment match appears once in Item Bank Deductions. The main worksheet has exactly 21 columns, beginning with Product ID. Bank-rate configuration stays in local JSON and the current browser session. User accounts, price books and the activity log are stored in a PostgreSQL database (Supabase) through Prisma; Sales Reports and calculation results are never stored (see **What is saved**).
 
 ## Database setup
 
@@ -25,7 +25,7 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
    npm run db:seed -w backend
    ```
 
-   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the three tables (`users`, `price_books`, `price_book_entries`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
+   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
 
 ### Test database
 
@@ -53,7 +53,7 @@ Safety steps for every change:
 
 - Every new table's migration must `ENABLE ROW LEVEL SECURITY` (Supabase exposes the `public` schema through its Data API).
 - Apply and test a new migration on the test schema first (`npm run test:db -w backend` runs `db:test:prepare`) before `npm run db:deploy -w backend` on the real database.
-- When generating SQL with `prisma migrate diff`, delete any `DROP INDEX` lines Prisma proposes for the four hand-written indexes (`users_username_lower_key`, `users_one_accounting_head_key`, `price_books_name_lower_key`, `price_book_entries_book_product_key`) and for the CHECK constraints.
+- When generating SQL with `prisma migrate diff`, delete any `DROP INDEX` lines Prisma proposes for the four hand-written indexes (`users_username_lower_key`, `users_one_accounting_head_key`, `price_books_name_lower_key`, `price_book_entries_book_product_key`) and for the CHECK constraints, and any `DROP TRIGGER` or `DROP FUNCTION` lines for the activity log's `activity_log_guard`.
 - Never edit a migration that has already been applied; add a new one.
 
 ## Install and run
@@ -102,15 +102,16 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 
 ## What is saved
 
-| Data                                                      | Saved in the database | Notes                                                              |
-| --------------------------------------------------------- | --------------------- | ------------------------------------------------------------------ |
-| User accounts (name, role, active flag, hashed password)  | Yes                   | Passwords are stored as bcrypt hashes; the API never returns them. |
-| Price books and their products, prices, Support and memos | Yes                   | Shared by everyone who uses the same database.                     |
-| Sales Reports, calculation results, exported workbooks    | No                    | Held in memory for the request or in the browser until you leave.  |
-| ZenPOS price book files                                   | No                    | Read in the browser; only the resulting price book is saved.       |
-| Bank-rate settings (rates, banks, branches, aliases)      | No                    | Local JSON defaults plus your session edits; use Export settings.  |
+| Data                                                      | Saved in the database | Notes                                                               |
+| --------------------------------------------------------- | --------------------- | ------------------------------------------------------------------- |
+| User accounts (name, role, active flag, hashed password)  | Yes                   | Passwords are stored as bcrypt hashes; the API never returns them.  |
+| Price books and their products, prices, Support and memos | Yes                   | Shared by everyone who uses the same database.                      |
+| Activity log (who did what, when, before/after values)    | Yes, for 60 days      | File names and totals only, never sales rows. See **Activity log**. |
+| Sales Reports, calculation results, exported workbooks    | No                    | Held in memory for the request or in the browser until you leave.   |
+| ZenPOS price book files                                   | No                    | Read in the browser; only the resulting price book is saved.        |
+| Bank-rate settings (rates, banks, branches, aliases)      | No                    | Local JSON defaults plus your session edits; use Export settings.   |
 
-Sign-in uses a token valid for 12 hours that the browser keeps in memory only. Refreshing the page signs you out and clears the uploaded report, but accounts and price books are kept in the database. Do not use real customer or employee information in demonstration data.
+Sign-in uses a token valid for 12 hours that the browser keeps in memory only. Refreshing the page signs you out and clears the uploaded report, but accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
 
 ### Seeded accounts and access
 
@@ -129,8 +130,46 @@ These passwords are public (they are in this README and the source), and the app
 | Bank rate calculator (`/calculator`, incl. product sections) | ✓     | ✓               | –            |
 | Price books (`/price-books`)                                 | ✓     | –               | ✓            |
 | User accounts (`/users`)                                     | ✓     | –               | –            |
+| Activity log (`/activity`)                                   | all   | all             | own          |
 
 The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head: an Admin transfers it under **User accounts → Transfer role**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive accounts cannot sign in.
+
+### Activity log
+
+Every signed-in user has **Activity log** (`/activity`) in the sidebar. It lists log entries newest first: the date and time (stored in UTC, shown in Philippine time), who acted (username, name and role **as they were at the time**), the action, the records it affected (Price IDs, usernames or file names) and whether it succeeded or was refused. Click an entry to see its full before and after values, e.g. a Net Price going from ₱2,795.00 to ₱2,495.00 or a role going from Product Team to Admin. Filter by person, role, action, record (an exact Price ID, username or file name), date range and result; **Export to Excel** downloads the filtered list (and is itself logged).
+
+Who sees what is decided by the API, not just the screen (`shared/domain/roles.ts`): Admin and the Accounting Head see every account's entries; everyone else sees only their own. (A role with a team, such as the Product Head planned in issue #3, sees its own entries plus its team's.)
+
+What is logged:
+
+| Area         | Actions                                                                                                                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                            |
+| Accounts     | Created an account, changed a role, transferred the Accounting Head role, activated or deactivated an account                                                                                                    |
+| Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration            |
+| Price books  | Created, edited, duplicated, imported, activated, deactivated or deleted a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change) |
+| Activity log | Exported the activity log                                                                                                                                                                                        |
+
+Refused actions (a business rule, a stale save, no permission, a wrong password) are logged with the reason. The log keeps file names and totals, never the sales rows themselves.
+
+Rules:
+
+- **Append-only.** The API has no route that edits or deletes entries, and the database refuses them too: a trigger on `activity_log` rejects every `UPDATE` and `TRUNCATE`, and rejects a `DELETE` unless the entry is older than the retention setting.
+- **Same transaction.** Every price book and account change writes its entries in the same database transaction; if an entry cannot be saved, neither is the change. Sign-in hands out no token, and calculator downloads send nothing, unless their entry was saved.
+- **The server records the log** from the signed-in account; the browser cannot write or skip entries. The database clock sets each entry's time.
+- **Kept for 60 days.** The API deletes expired entries when it starts and every six hours while it runs; nothing else deletes them. To keep a record for longer, export it to Excel before it expires. The retention is a setting in the database, not a fixed number:
+
+  ```sql
+  UPDATE activity_log_settings SET retention_days = 90 WHERE id = 1;  -- 1 to 3650 days
+  ```
+
+  To run the cleanup on a schedule even while the API is stopped, enable the `pg_cron` extension in Supabase (Database → Extensions) and schedule the same delete:
+
+  ```sql
+  SELECT cron.schedule('activity-log-cleanup', '0 3 * * *',
+    $$DELETE FROM public.activity_log
+      WHERE occurred_at < now() - make_interval(days => (SELECT retention_days FROM public.activity_log_settings WHERE id = 1))$$);
+  ```
 
 ### Price books
 
