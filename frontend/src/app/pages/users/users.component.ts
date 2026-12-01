@@ -108,6 +108,8 @@ export class UsersComponent {
 
   readonly dialog = signal<Dialog | null>(null);
   readonly dialogAccess = signal<PriceAccess>(NO_ACCESS);
+  /** The access the dialog opened with, sent so a newer change elsewhere refuses the save. */
+  private dialogExpected: PriceAccess = NO_ACCESS;
   /** Gives the dialog's form ngSubmit; its fields are the standalone controls below. */
   readonly dialogForm = new FormGroup({});
   readonly dialogName = new FormControl('', { nonNullable: true });
@@ -214,10 +216,19 @@ export class UsersComponent {
     }
   }
 
-  openAccess(user: UserAccount) {
+  /**
+   * Opens Access with the account as stored now: grants change outside this page too (a Product
+   * Manager's new book joins their access), so the list on screen may be out of date.
+   */
+  async openAccess(user: UserAccount) {
     this.error.set('');
-    this.dialogAccess.set(user.access ?? NO_ACCESS);
-    this.dialog.set({ kind: 'access', user });
+    const result = await this.run(() => this.accounts.load());
+    if (!result?.ok) return;
+    const fresh = result.value.find((u) => u.id === user.id);
+    if (!fresh || fresh.resignedAt) return;
+    this.dialogExpected = fresh.access ?? NO_ACCESS;
+    this.dialogAccess.set(this.dialogExpected);
+    this.dialog.set({ kind: 'access', user: fresh });
   }
 
   openRename(user: UserAccount) {
@@ -242,7 +253,8 @@ export class UsersComponent {
     if (!dialog) return;
     const { user } = dialog;
     const result = await this.run(() => {
-      if (dialog.kind === 'access') return this.accounts.setAccess(user.id, this.dialogAccess());
+      if (dialog.kind === 'access')
+        return this.accounts.setAccess(user.id, this.dialogAccess(), this.dialogExpected);
       if (dialog.kind === 'name') return this.accounts.rename(user.id, this.dialogName.value);
       return this.accounts.resetPassword(user.id, this.dialogPassword.value);
     });

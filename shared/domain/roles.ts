@@ -103,3 +103,11 @@ export function pathPermission(url: string): Permission | null {
   const segment = path.split('/').filter(Boolean)[0] ?? '';
   return PERMISSION_SEGMENTS[segment] ?? null;
 }
+
+/** Roles that no longer exist but still appear on older activity log entries. */
+const RETIRED_ROLE_LABELS: Record<string, string> = { 'product-team': 'Product Team' };
+
+/** A role's label for display, including retired roles; '' for none. */
+export function roleLabel(role: string | null | undefined): string {
+  return role ? (ROLE_LABELS[role as Role] ?? RETIRED_ROLE_LABELS[role] ?? role) : '';
+}

@@ -91,8 +91,13 @@ export class UserAccountsService {
     return this.settle(this.http.post<UserAccount[]>(userUrl(targetId, 'resign'), {}));
   }
 
-  setAccess(targetId: string, access: PriceAccess): Promise<Result<UserAccount[]>> {
-    const body: SetAccessRequest = access;
+  /** `expected` is the access the editor started from; the API refuses the save if it changed. */
+  setAccess(
+    targetId: string,
+    access: PriceAccess,
+    expected: PriceAccess,
+  ): Promise<Result<UserAccount[]>> {
+    const body: SetAccessRequest = { ...access, expected };
     return this.settle(this.http.put<UserAccount[]>(userUrl(targetId, 'access'), body));
   }
 

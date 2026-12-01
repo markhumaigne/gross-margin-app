@@ -18,7 +18,7 @@ import {
   actionLabel,
   formatManilaTime,
 } from '../../../../../shared/domain/activity';
-import { activityScope, Role, ROLE_LABELS } from '../../../../../shared/domain/roles';
+import { activityScope, Role, ROLE_LABELS, roleLabel } from '../../../../../shared/domain/roles';
 
 interface ActionGroup {
   group: string;
@@ -63,6 +63,8 @@ export class ActivityComponent {
   private readonly auth = inject(AuthService);
 
   readonly roleLabels = ROLE_LABELS;
+  /** Also names roles that no longer exist, such as Product Team on older entries. */
+  readonly roleLabel = roleLabel;
   readonly roles = Object.entries(ROLE_LABELS).map(([value, label]) => ({
     value: value as Role,
     label,

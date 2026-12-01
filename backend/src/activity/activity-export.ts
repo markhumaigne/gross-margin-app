@@ -7,7 +7,7 @@ import {
   actionLabel,
   formatManilaTime,
 } from '../../../shared/domain/activity';
-import { ROLE_LABELS } from '../../../shared/domain/roles';
+import { roleLabel } from '../../../shared/domain/roles';
 
 /** Text that a spreadsheet could read as a formula is kept as text (usernames are untrusted). */
 const safe = (value: string): string => (/^[\s]*[=+\-@\t\r']/.test(value) ? "'" + value : value);
@@ -30,7 +30,7 @@ const FILTER_LABELS: Record<keyof ActivityFilter, string> = {
 };
 
 function filterValue(key: keyof ActivityFilter, value: string): string {
-  if (key === 'role') return ROLE_LABELS[value as keyof typeof ROLE_LABELS] ?? value;
+  if (key === 'role') return roleLabel(value);
   if (key === 'action') return actionLabel(value);
   if (key === 'result') return ACTIVITY_RESULT_LABELS[value as 'succeeded' | 'refused'] ?? value;
   return value;
@@ -80,7 +80,7 @@ export async function activityWorkbook(
       utc: entry.occurredAt,
       username: safe(entry.actorUsername),
       name: safe(entry.actorName),
-      role: entry.actorRole ? (ROLE_LABELS[entry.actorRole] ?? entry.actorRole) : '',
+      role: roleLabel(entry.actorRole),
       action: actionLabel(entry.action),
       records: safe(entry.targets.join(', ')),
       summary: safe(entry.summary),

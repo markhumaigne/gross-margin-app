@@ -38,7 +38,10 @@ export interface ResetPasswordRequest {
   password: string;
 }
 
-export type SetAccessRequest = PriceAccess;
+export interface SetAccessRequest extends PriceAccess {
+  /** The access the editor started from; a different stored access refuses the save (409). */
+  expected?: PriceAccess;
+}
 
 export interface SavePriceBookRequest {
   draft: PriceBookDraft;

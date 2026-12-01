@@ -210,3 +210,28 @@ test('renaming is logged with the old and new name', async () => {
     await db.$disconnect();
   }
 });
+
+test('an access save from a stale page is refused and keeps newer grants', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const head = (await repository.findById('u-3'))!;
+    const opened = (await repository.findById('u-4'))!.access!;
+    // Meanwhile the Product Manager gains a Price ID grant, as creating a book does.
+    await db.priceBookGrant.create({ data: { userId: 'u-4', priceBookId: 'PL000030' } });
+    await assert.rejects(
+      accounts.setAccess(head, 'u-4', { types: [], priceIds: [] }, opened),
+      (e: Refusal) => e.status === 409 && /changed after you opened it/.test(e.message ?? ''),
+    );
+    assert.equal(await db.priceBookGrant.count({ where: { userId: 'u-4' } }), 1);
+    assert.equal(await db.priceTypeGrant.count({ where: { userId: 'u-4' } }), 1);
+    const current = (await repository.findById('u-4'))!.access!;
+    await accounts.setAccess(head, 'u-4', { types: [], priceIds: ['PL000030'] }, current);
+    assert.deepEqual((await repository.findById('u-4'))!.access, {
+      types: [],
+      priceIds: ['PL000030'],
+    });
+  } finally {
+    await db.$disconnect();
+  }
+});

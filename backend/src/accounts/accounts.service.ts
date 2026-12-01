@@ -1,7 +1,19 @@
-import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import bcrypt from 'bcryptjs';
 import type { ActivityAction, ActivityChange } from '../../../shared/domain/activity';
-import { describeAccess, PriceAccess } from '../../../shared/domain/price-access';
+import {
+  describeAccess,
+  NO_ACCESS,
+  normalizeAccess,
+  PriceAccess,
+} from '../../../shared/domain/price-access';
 import type { Result } from '../../../shared/domain/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/domain/roles';
 import {
@@ -163,7 +175,17 @@ export class AccountsService {
     );
   }
 
-  setAccess(actor: UserAccount, targetId: string, access: PriceAccess): Promise<UserAccount[]> {
+  /**
+   * Replaces a Product Manager's or Product Assistant's access. `expected` is the access the
+   * editor started from: if it changed since (e.g. the person created a book, which grants its
+   * Price ID), the save is refused instead of silently revoking the newer grants.
+   */
+  setAccess(
+    actor: UserAccount,
+    targetId: string,
+    access: PriceAccess,
+    expected?: PriceAccess,
+  ): Promise<UserAccount[]> {
     return this.mutate(
       actor,
       {
@@ -171,7 +193,23 @@ export class AccountsService {
         targets: (users) => [this.usernameOf(actor, users, targetId)],
         summary: (users) => `${this.labelOf(actor, users, targetId)}: ${describeAccess(access)}`,
       },
-      (users, priceIds) => setAccess(users, actor, targetId, access, priceIds),
+      (users, priceIds) => {
+        const current = users.find((u) => u.id === targetId);
+        if (
+          expected &&
+          current &&
+          canManageAccount(actor, current) &&
+          !isDeepStrictEqual(
+            normalizeAccess(current.access ?? NO_ACCESS),
+            normalizeAccess(expected),
+          )
+        )
+          throw new ConflictException(
+            `${current.displayName}'s access was changed after you opened it. ` +
+              'Open Access again to see the current access.',
+          );
+        return setAccess(users, actor, targetId, access, priceIds);
+      },
       { skipUnchanged: true },
     );
   }

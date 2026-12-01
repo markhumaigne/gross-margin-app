@@ -38,6 +38,14 @@ const accessSchema = z
   })
   .strict();
 
+const setAccessSchema = z
+  .object({
+    types: accessSchema.shape.types,
+    priceIds: accessSchema.shape.priceIds,
+    expected: accessSchema.optional(),
+  })
+  .strict();
+
 const draftSchema = z
   .object({
     username: z.string().trim().max(32),
@@ -148,6 +156,7 @@ export class AccountsController {
     @Param('id') id: string,
     @Body() body: SetAccessRequest,
   ): Promise<UserAccount[]> {
-    return this.accounts.setAccess(actor, id, parse(accessSchema, body));
+    const { expected, ...access } = parse(setAccessSchema, body);
+    return this.accounts.setAccess(actor, id, access, expected);
   }
 }

@@ -5,6 +5,7 @@ import { isIsoDate, todayInManila } from '../../shared/domain/dates';
 import {
   hasPermission,
   isProductStaff,
+  roleLabel,
   homePath,
   pathPermission,
   ROLE_LABELS,
@@ -82,4 +83,12 @@ test('pathPermission maps URLs to the permission that guards them', () => {
   assert.equal(pathPermission('/calculator#results'), 'calculator');
   assert.equal(pathPermission('/'), null);
   assert.equal(pathPermission('/forbidden'), null);
+});
+
+test('roleLabel names current roles and the retired Product Team role', () => {
+  assert.equal(roleLabel('product-head'), 'Product Head');
+  // Activity entries written before the product roles migration keep their role.
+  assert.equal(roleLabel('product-team'), 'Product Team');
+  assert.equal(roleLabel(null), '');
+  assert.equal(roleLabel('something-else'), 'something-else');
 });
