@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { PriceBookService } from './price-book.service';
 import { PricingWorkspaceService } from './pricing-workspace.service';
-import { downloadSamplePriceBook } from '../../core/sample-download';
+import { downloadSamplePriceBook } from './sample-price-book-file';
 import { formatImportSummary } from '../../../../../shared/price-books/price-book-import';
 import {
   filterPriceBooks,

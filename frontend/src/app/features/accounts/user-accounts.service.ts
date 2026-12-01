@@ -11,7 +11,7 @@ import type {
   TransferProductHeadRequest,
 } from '../../../../../shared/accounts/api';
 import type { PriceAccess } from '../../../../../shared/price-books/price-access';
-import { Result } from '../../../../../shared/domain/result';
+import { Result } from '../../../../../shared/common/result';
 import { AssignableRole, Role } from '../../../../../shared/accounts/roles';
 import {
   accountingHead,

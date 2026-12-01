@@ -7,14 +7,14 @@ import {
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import bcrypt from 'bcryptjs';
-import type { ActivityAction, ActivityChange } from '../../../shared/domain/activity';
+import type { ActivityAction, ActivityChange } from '../../../shared/activity/activity';
 import {
   describeAccess,
   NO_ACCESS,
   normalizeAccess,
   PriceAccess,
 } from '../../../shared/price-books/price-access';
-import type { Result } from '../../../shared/domain/result';
+import type { Result } from '../../../shared/common/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/accounts/roles';
 import {
   ACCOUNT_NOT_FOUND,

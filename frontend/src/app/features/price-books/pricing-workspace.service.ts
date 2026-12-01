@@ -3,7 +3,7 @@ import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } f
 import { firstValueFrom } from 'rxjs';
 import type { PricingAccess } from '../../../../../shared/price-books/price-access';
 import { PricingSnapshot } from '../../../../../shared/price-books/price-books';
-import { fail, ok, Result } from '../../../../../shared/domain/result';
+import { fail, ok, Result } from '../../../../../shared/common/result';
 import { apiResult } from '../../core/api-result';
 import { AuthService } from '../../core/auth.service';
 

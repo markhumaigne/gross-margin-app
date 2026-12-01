@@ -1,8 +1,8 @@
-import { isIsoDate } from '../domain/dates';
+import { isIsoDate } from '../common/dates';
 import { productIdKey } from './manual-products';
-import { isBlank, parseMoney } from '../domain/money';
+import { isBlank, parseMoney } from '../common/money';
 import { normalizePriceId, PRICE_ID_PATTERN } from './price-books';
-import { fail, ok, Result } from '../domain/result';
+import { fail, ok, Result } from '../common/result';
 
 /** One product row of a ZenPOS "Price Book" export, as the price book will store it. */
 export interface ZenposProductRow {

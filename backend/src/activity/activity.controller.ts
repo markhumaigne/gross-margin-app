@@ -6,8 +6,8 @@ import {
   ActivityPage,
   ActivityPerson,
   validateActivityFilter,
-} from '../../../shared/domain/activity';
-import { manilaFileStamp } from '../../../shared/domain/dates';
+} from '../../../shared/activity/activity';
+import { manilaFileStamp } from '../../../shared/common/dates';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser } from '../auth/permissions';
 import { activityWorkbook, describeFilter } from './activity-export';

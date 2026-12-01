@@ -353,7 +353,7 @@ The dashboard retains its existing totals of known validated amounts: a fully ma
 
 ## Manage configuration
 
-The 49 default payment methods, nine banks and 39 branches are stored in backend/src/config/bank-rates.json and branches.json. The payment-method list matches the supplied rate table; methods omitted from that table are no longer defaults. The Angular editor supports editing names/rates, adding/removing methods, banks and branches, aliases, patterns and non-card methods. Settings are session-only unless exported and reimported. Restart the backend and use **Reset defaults** (or reload the browser) to load updated defaults; imported settings preserve their saved rates and explicit aliases.
+The 49 default payment methods, nine banks and 39 branches are stored in backend/src/calculator/config/bank-rates.json and branches.json. The payment-method list matches the supplied rate table; methods omitted from that table are no longer defaults. The Angular editor supports editing names/rates, adding/removing methods, banks and branches, aliases, patterns and non-card methods. Settings are session-only unless exported and reimported. Restart the backend and use **Reset defaults** (or reload the browser) to load updated defaults; imported settings preserve their saved rates and explicit aliases.
 
 Use **Export settings**, or edit Configuration Settings from a calculated report:
 
@@ -442,57 +442,35 @@ npm run test:e2e
 
 Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
 
-`npm test` also runs the frontend checks (`frontend/test/` and the `*.spec.ts` files in `shared/` and `frontend/src/`): money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
+`npm test` also runs the checks in `shared/` and `frontend/src/`: money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
 Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules and row mapping. Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
 
 ## Project layout
 
-The code is moving to feature folders: each feature gets a folder with the same name in every layer, and each check sits next to the code it tests. Price books and accounts have moved; activity and the calculator follow.
+Each feature has a folder with the same name in every layer, and each check sits next to the code it tests. [ARCHITECTURE.md](ARCHITECTURE.md) has the rules, where new code goes and how to find the code behind a screen or an API route.
 
 ```text
-shared/price-books/                       Price book rules, access, ZenPOS import, Support, Price ID matching, seed, API types
-backend/src/price-books/                  /api/pricing and /api/price-books: controller, service, repository
-frontend/src/app/features/price-books/    List, editor, product picker, their services and the sample price book
-e2e/price-books/                          Price book browser tests
-
-shared/accounts/                          Roles and permissions, account rules, sign-in messages, seed users, API types
-backend/src/accounts/                     /api/users controller, service and repository
-backend/src/auth/                         Sign-in, tokens, auth guard and permissions, used by every feature
-frontend/src/app/features/accounts/       User accounts page, access picker and their service
-e2e/accounts/                             Sign-in, role access and account browser tests
+                 shared/          backend/src/          frontend/src/app/features/   e2e/
+Price books      price-books/     price-books/          price-books/                 price-books/
+Accounts         accounts/        accounts/ + auth/     accounts/                    accounts/
+Activity log     activity/        activity/             activity/                    activity/
+Calculator       calculator/      calculator/           calculator/                  calculator/
 ```
 
-Not moved yet:
+Used by every feature:
 
 ```text
-frontend/src/app/
-  components/excel-upload/          One file, worksheet, mapping and source preview
-  components/configuration/         Session configuration editor
-  components/calculation-results/   Seventeen columns, summaries and reviews
-  components/dashboard/             Upload → configure → calculate → download (/calculator)
-  components/product-insights/      Sections 05/06: gross margin by product, price book comparison
-  services/                         HttpClient API and downloads
-  app.routes.ts                     Routes and role guards
-  core/                             API-backed sign-in, guards, interceptor and services
-  layout/                           Shared sidebar/topbar shell
-  pages/                            Login, access denied, activity
-  domain/                           Sales export parsing and the sample Sales Report file
-  mock-data/                        Downloadable sample Sales Report
-frontend/test/                      Frontend and shared checks not yet next to their code (ts-node)
-backend/src/
-  excel/                            SheetJS parser, endpoints and ExcelJS exporter
-  calculation/                      Decimal.js calculations, allocations and matching
-  config/                           Local JSON defaults and validation
-  database/                         Prisma client, row mappers, locks and first-run seeding
-  activity/                         /api/activity, the activity log and its export
+shared/common/                      Money, dates and the Result type
+shared/testing/                     The test harness and the loader that finds *.spec.ts files
+backend/src/auth/                   Sign-in, tokens, auth guard and permissions
+backend/src/database/               Prisma client, row mappers, locks and first-run seeding
 backend/prisma/                     schema.prisma, migrations and the seed CLI
 backend/scripts/                    Test schema preparation
-shared/models.ts                    API contracts and exact output column definitions
-shared/domain/                      Framework-free money, dates and activity logic
-shared/testing/                     The test harness, and the loader that finds *.spec.ts files
-backend/test/                       Unit/integration and actual-report checks not yet next to their code
-e2e/                                Browser workflow tests
+backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)
+frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
+frontend/test/                      Test runner for the shared/ and frontend/src checks (ts-node)
+e2e/                                Playwright fixtures and helpers
 sample-data/                        Instructions; private files are not bundled
 ```
 

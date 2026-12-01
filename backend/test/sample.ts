@@ -6,16 +6,16 @@ import request from 'supertest';
 import Decimal from 'decimal.js';
 import ExcelJS from 'exceljs';
 import { createApplication } from '../src/create-app';
-import { ConfigService } from '../src/config/config.service';
-import { ExcelService } from '../src/excel/excel.service';
-import { ExcelExportService } from '../src/excel/excel-export.service';
-import { CalculationService } from '../src/calculation/calculation.service';
+import { ConfigService } from '../src/calculator/config/config.service';
+import { ExcelService } from '../src/calculator/excel/excel.service';
+import { ExcelExportService } from '../src/calculator/excel/excel-export.service';
+import { CalculationService } from '../src/calculator/calculation/calculation.service';
 import {
   ITEM_COLUMNS,
   BRANCH_DATE_SUMMARY_COLUMNS,
   BRANCH_DATE_SUMMARY_SHEET,
   BRANCH_DATE_SUMMARY_TITLE,
-} from '../../shared/models';
+} from '../../shared/calculator/models';
 import { upload, authorize } from './helpers';
 
 async function main() {

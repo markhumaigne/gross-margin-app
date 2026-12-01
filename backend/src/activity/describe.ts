@@ -1,4 +1,4 @@
-import type { ActivityAction, ActivityChange } from '../../../shared/domain/activity';
+import type { ActivityAction, ActivityChange } from '../../../shared/activity/activity';
 import { productIdKey } from '../../../shared/price-books/manual-products';
 import type { PriceBook } from '../../../shared/price-books/price-books';
 import type { PriceBookEntry } from '../../../shared/price-books/pricing';

@@ -5,7 +5,7 @@ import {
   buildSamplePriceBookWorkbook,
   SAMPLE_PRICE_BOOK_FILE_NAME,
 } from './sample-price-book-file';
-import { readSpreadsheet } from '../../domain/read-spreadsheet';
+import { readSpreadsheet } from '../calculator/read-spreadsheet';
 
 test('the sample price book file parses', async () => {
   const rows = await readSpreadsheet(
