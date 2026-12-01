@@ -108,6 +108,8 @@ export class UsersComponent {
 
   readonly dialog = signal<Dialog | null>(null);
   readonly dialogAccess = signal<PriceAccess>(NO_ACCESS);
+  /** Gives the dialog's form ngSubmit; its fields are the standalone controls below. */
+  readonly dialogForm = new FormGroup({});
   readonly dialogName = new FormControl('', { nonNullable: true });
   readonly dialogPassword = new FormControl('', { nonNullable: true });
 

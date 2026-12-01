@@ -257,9 +257,11 @@
   <form class="form-grid panel-body" [formGroup]="addForm" (ngSubmit)="add()">
     <label
       >Name
-      <input formControlName="displayName" autocomplete="off" />
-      <small class="role-hint">The person who will use this account</small></label
-    >
+      <input
+        formControlName="displayName"
+        autocomplete="off"
+        placeholder="The person who will use this account"
+    /></label>
     <label
       >New username <input formControlName="username" autocomplete="off" autocapitalize="none"
     /></label>
@@ -321,7 +323,7 @@
         ×
       </button>
     </div>
-    <form class="account-dialog-body" (ngSubmit)="saveDialog()">
+    <form class="account-dialog-body" [formGroup]="dialogForm" (ngSubmit)="saveDialog()">
       @if (error()) {
         <div class="error-message" role="alert">{{ error() }}</div>
       }
@@ -340,9 +342,11 @@
         @case ('name') {
           <label
             >Name
-            <input [formControl]="dialogName" autocomplete="off" />
-            <small class="role-hint">The person who uses this account</small></label
-          >
+            <input
+              [formControl]="dialogName"
+              autocomplete="off"
+              placeholder="The person who uses this account"
+          /></label>
         }
         @default {
           <label

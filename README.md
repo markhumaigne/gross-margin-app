@@ -102,14 +102,14 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 
 ## What is saved
 
-| Data                                                      | Saved in the database | Notes                                                               |
-| --------------------------------------------------------- | --------------------- | ------------------------------------------------------------------- |
-| User accounts (name, role, active flag, hashed password)  | Yes                   | Passwords are stored as bcrypt hashes; the API never returns them.  |
-| Price books and their products, prices, Support and memos | Yes                   | Shared by everyone who uses the same database.                      |
-| Activity log (who did what, when, before/after values)    | Yes, for 60 days      | File names and totals only, never sales rows. See **Activity log**. |
-| Sales Reports, calculation results, exported workbooks    | No                    | Held in memory for the request or in the browser until you leave.   |
-| ZenPOS price book files                                   | No                    | Read in the browser; only the resulting price book is saved.        |
-| Bank-rate settings (rates, banks, branches, aliases)      | No                    | Local JSON defaults plus your session edits; use Export settings.   |
+| Data                                                                   | Saved in the database | Notes                                                               |
+| ---------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------- |
+| User accounts (name, role, status, price book access, hashed password) | Yes                   | Passwords are stored as bcrypt hashes; the API never returns them.  |
+| Price books and their products, prices, Support and memos              | Yes                   | Shared by everyone who uses the same database.                      |
+| Activity log (who did what, when, before/after values)                 | Yes, for 60 days      | File names and totals only, never sales rows. See **Activity log**. |
+| Sales Reports, calculation results, exported workbooks                 | No                    | Held in memory for the request or in the browser until you leave.   |
+| ZenPOS price book files                                                | No                    | Read in the browser; only the resulting price book is saved.        |
+| Bank-rate settings (rates, banks, branches, aliases)                   | No                    | Local JSON defaults plus your session edits; use Export settings.   |
 
 Sign-in uses a token valid for 12 hours that the browser keeps in memory only. Refreshing the page signs you out and clears the uploaded report, but accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
 
@@ -117,38 +117,75 @@ Sign-in uses a token valid for 12 hours that the browser keeps in memory only. R
 
 `npm run db:seed -w backend` creates these accounts the first time it runs against an empty database:
 
-| Username    | Password       | Role            |
-| ----------- | -------------- | --------------- |
-| admin       | Admin123!      | Admin           |
-| accounting  | Accounting123! | Accounting Head |
-| productteam | Product123!    | Product Team    |
+| Username         | Password             | Role              | Price book access   |
+| ---------------- | -------------------- | ----------------- | ------------------- |
+| admin            | Admin123!            | Admin             | All                 |
+| accounting       | Accounting123!       | Accounting Head   | – (calculator only) |
+| productteam      | Product123!          | Product Head      | All                 |
+| productmanager   | ProductManager123!   | Product Manager   | Every PL price book |
+| productassistant | ProductAssistant123! | Product Assistant | PL000013 only       |
 
-These passwords are public (they are in this README and the source), and the app has no change-password screen. Before real use, replace them: sign in as `admin`, add new accounts with private passwords (**User accounts → Add account**), transfer the Accounting Head role to the new accounting account, give a new account the Admin role, then deactivate the three seeded accounts.
+These passwords are public (they are in this README and the source). Before real use, sign in as `admin` and, on **User accounts**, reset each seeded account's password (**Password**) and change its name to the real person's (**Name**), or add new accounts and deactivate the seeded ones.
 
-| Module                                                       | Admin | Accounting Head | Product Team |
-| ------------------------------------------------------------ | ----- | --------------- | ------------ |
-| Bank rate calculator (`/calculator`, incl. product sections) | ✓     | ✓               | –            |
-| Price books (`/price-books`)                                 | ✓     | –               | ✓            |
-| User accounts (`/users`)                                     | ✓     | –               | –            |
-| Activity log (`/activity`)                                   | all   | all             | own          |
+| Module                                                       | Admin | Accounting Head | Product Head | Product Manager / Assistant |
+| ------------------------------------------------------------ | ----- | --------------- | ------------ | --------------------------- |
+| Bank rate calculator (`/calculator`, incl. product sections) | ✓     | ✓               | –            | –                           |
+| Price books (`/price-books`)                                 | all   | –               | all          | only their access           |
+| Import ZenPOS price books                                    | ✓     | –               | ✓            | –                           |
+| User accounts (`/users`)                                     | all   | –               | their team   | –                           |
+| Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
-The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head: an Admin transfers it under **User accounts → Transfer role**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive accounts cannot sign in.
+The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role under **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
+
+### Product Head, Product Managers and Product Assistants
+
+The **Product Head** manages the product side. On **User accounts** they see only their Product Managers and Product Assistants and can:
+
+- **add** an account (the person's name is required, and it shows everywhere the account appears: the user list, "updated by" on price books and the activity log);
+- choose its **price book access**: any of the Price ID types **PS** (external promotion with supplier support), **PI** (internal promotion) and **PL** (managed price), and/or specific Price IDs such as PS000015;
+- **rename** it, **reset its password** (which signs that person out everywhere), switch it between Product Manager and Product Assistant, **activate** or **deactivate** it;
+- mark it **Resigned** when the person leaves. A resigned account can't sign in, loses its access and can never be reactivated (create a new account if the person comes back), but it stays listed with its name, the date and its activity.
+
+Admins can do all of this for any account, and **Transfer Product Head** when the Product Head changes.
+
+A Product Manager or Product Assistant sees only the price books in their access: every book of a granted type, plus each granted Price ID. Within that access they can add and remove products, change Support, activate, deactivate, duplicate and delete. They can create a new price book only in a type they were granted. A book they create or duplicate is added to their access. Everything else is hidden from the list, search and direct links, and the API answers "Price book not found." for it, the same as for a Price ID that doesn't exist. Access is read again on every request, so a change applies on the person's next action. Deleting a price book removes every grant to it, so a Price ID used again later never inherits old access. These limits apply to managing price books only: the calculator still matches sales against every price book.
+
+### Moving Product Team accounts
+
+The migration `20261202000000_product_roles` turns the `product-team` role into `product-head`. With exactly one Product Team account (the default `productteam`), that account becomes the Product Head. With more than one, the migration stops before changing anything and names them, so an Admin can choose. In the Supabase SQL editor, keep the chosen account and turn the others into Product Managers:
+
+```sql
+ALTER TABLE users DROP CONSTRAINT users_role_check;
+UPDATE users SET role = 'product-head' WHERE username = 'chosen.username';
+UPDATE users SET role = 'product-manager' WHERE role = 'product-team';
+```
+
+Then mark the failed migration as rolled back and deploy again (the migration adds the role check back):
+
+```powershell
+npx prisma migrate resolve --rolled-back 20261202000000_product_roles
+npm run db:deploy -w backend
+```
+
+The new Product Managers start with no price book access; the Product Head gives it on **User accounts**.
+
+After deploying, sign in as an Admin and, on **User accounts**, reset the Product Head's password and set its name to the person who uses it.
 
 ### Activity log
 
-Every signed-in user has **Activity log** (`/activity`) in the sidebar. It lists log entries newest first: the date and time (stored in UTC, shown in Philippine time), who acted (username, name and role **as they were at the time**), the action, the records it affected (Price IDs, usernames or file names) and whether it succeeded or was refused. Click an entry to see its full before and after values, e.g. a Net Price going from ₱2,795.00 to ₱2,495.00 or a role going from Product Team to Admin. Filter by person, role, action, record (an exact Price ID, username or file name), date range and result; **Export to Excel** downloads the filtered list (and is itself logged).
+Every signed-in user has **Activity log** (`/activity`) in the sidebar. It lists log entries newest first: the date and time (stored in UTC, shown in Philippine time), who acted (username, name and role **as they were at the time**), the action, the records it affected (Price IDs, usernames or file names) and whether it succeeded or was refused. Click an entry to see its full before and after values, e.g. a Net Price going from ₱2,795.00 to ₱2,495.00 or a role going from Product Manager to Admin. **Activity** on a row of **User accounts** opens the log filtered to that person (`/activity?person=<username>`). Filter by person, role, action, record (an exact Price ID, username or file name), date range and result; **Export to Excel** downloads the filtered list (and is itself logged).
 
-Who sees what is decided by the API, not just the screen (`shared/domain/roles.ts`): Admin and the Accounting Head see every account's entries; everyone else sees only their own. (A role with a team, such as the Product Head planned in issue #3, sees its own entries plus its team's.)
+Who sees what is decided by the API, not just the screen (`shared/domain/roles.ts`): Admin and the Accounting Head see every account's entries; the Product Head sees their own, their Product Managers' and Product Assistants', and earlier Product Heads'; everyone else sees only their own.
 
 What is logged:
 
-| Area         | Actions                                                                                                                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                            |
-| Accounts     | Created an account, changed a role, transferred the Accounting Head role, activated or deactivated an account                                                                                                    |
-| Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration            |
-| Price books  | Created, edited, duplicated, imported, activated, deactivated or deleted a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change) |
-| Activity log | Exported the activity log                                                                                                                                                                                        |
+| Area         | Actions                                                                                                                                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                                                                                                |
+| Accounts     | Created an account, changed a role, transferred the Accounting Head or Product Head role, activated, deactivated or resigned an account, changed a name, reset a password (never the password itself), changed price book access (with each Price ID granted or revoked as a record) |
+| Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration                                                                                |
+| Price books  | Created, edited, duplicated, imported, activated, deactivated or deleted a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                                                                     |
+| Activity log | Exported the activity log                                                                                                                                                                                                                                                            |
 
 Refused actions (a business rule, a stale save, no permission, a wrong password) are logged with the reason. The log keeps file names and totals, never the sales rows themselves.
 
@@ -173,14 +210,14 @@ Rules:
 
 ### Price books
 
-Product Team (and Admin) can search, filter, create, view, edit, duplicate (as an inactive copy) and activate/deactivate price books. Products come from a ZenPOS price book import or from **Add products**, which opens manual entry of a product's details and prices; there is no shared product catalog. Click a product row (while viewing or editing a price book) to open **Edit product** with all of its details, prices, cost, Support (PS books), effective start and end, and memo; the **Edit** button on the right does the same. Nothing is kept until **Save price book**. Saving writes to the database before showing success; a failed save is reported as an error and nothing is kept. Accounting's price comparison reads the saved books, so it reflects them the next time it loads.
+Admins, the Product Head, and Product Managers and Product Assistants within their access can search, filter, create, view, edit, duplicate (as an inactive copy) and activate/deactivate price books. Products come from a ZenPOS price book import or from **Add products**, which opens manual entry of a product's details and prices; there is no shared product catalog. Click a product row (while viewing or editing a price book) to open **Edit product** with all of its details, prices, cost, Support (PS books), effective start and end, and memo; the **Edit** button on the right does the same. Nothing is kept until **Save price book**. Saving writes to the database before showing success; a failed save is reported as an error and nothing is kept. Accounting's price comparison reads the saved books, so it reflects them the next time it loads.
 
 Price IDs follow the ZenPOS format: a prefix followed by six digits (e.g. `PL000013`, `PS000015`, `PI000005`).
 
 | Prefix | Meaning                                         | Support                                 |
 | ------ | ----------------------------------------------- | --------------------------------------- |
 | `PL`   | Managed price only                              | None                                    |
-| `PS`   | External promotion (supplier support or rebate) | Entered by the Product Team per product |
+| `PS`   | External promotion (supplier support or rebate) | Entered by the product team per product |
 | `PI`   | Internal promotion (no rebate)                  | None                                    |
 
 With **Auto ID** on, a new book gets the next `PL` number; turn it off to type an ID that mirrors a ZenPOS price list. **Duplicate** gives the copy the next number with the same prefix (a copy of `PS000005` becomes the next free `PS` number). IDs are unique (case-insensitive) and never change. The demo books are `PL000013` Standard Retail 2026, `PL000030` November Monitor Sale and `PL000034` December Holiday Promo (inactive).
@@ -194,7 +231,7 @@ With **Auto ID** on, a new book gets the next `PL` number; turn it off to type a
 
 **Download sample price book** provides a demo ZenPOS export (`PS000015` Demo Headset Promo) whose headset matches the demo sales export, so Support can be tried end to end.
 
-**Support** (PS books only) is entered by the Product Team on each product, in Add products or directly in the price book table, as **₱ per unit** (pesos only). PL and PI books never store Support. Margins in price books use the ZenPOS formula so imported numbers match ZenPOS:
+**Support** (PS books only) is entered by the product team on each product, in Add products or directly in the price book table, as **₱ per unit** (pesos only). PL and PI books never store Support. Margins in price books use the ZenPOS formula so imported numbers match ZenPOS:
 
 - Margin on cost = (net price − cost) ÷ cost × 100
 - Margin after support = (net price − net cost) ÷ net cost × 100, where net cost = cost − support per unit. A net cost of zero or less shows —.
@@ -332,7 +369,7 @@ Use **Export settings**, or edit Configuration Settings from a calculated report
 
 ## API
 
-All routes except `GET /api/health` and `POST /api/auth/login` require a signed-in, active user (`Authorization: Bearer <token>`). The permission column shows what else is needed. Admin has all three permissions, Accounting Head has `calculator`, Product Team has `price-books`.
+All routes except `GET /api/health` and `POST /api/auth/login` require a signed-in, active user (`Authorization: Bearer <token>`). The permission column shows what else is needed. Admin has every permission; Accounting Head has `calculator`; the Product Head has `price-books`, `price-book-import` and `users`; Product Managers and Product Assistants have `price-books`. Account routes are further limited to the accounts the caller manages (an account they don't manage answers 404), and price book routes to the caller's price book access (a book outside it answers 404 "Price book not found.").
 
 | Endpoint                            | Permission                    | Purpose                                                     |
 | ----------------------------------- | ----------------------------- | ----------------------------------------------------------- |
@@ -340,14 +377,19 @@ All routes except `GET /api/health` and `POST /api/auth/login` require a signed-
 | POST /api/auth/login                | None (public)                 | Username and password in; token and account out             |
 | POST /api/auth/logout               | Signed in                     | Acknowledges sign-out (tokens are not stored on the server) |
 | GET /api/auth/me                    | Signed in                     | The current account                                         |
-| GET /api/users                      | `users`                       | List accounts (never password data)                         |
-| POST /api/users                     | `users`                       | Add an account                                              |
-| POST /api/users/accounting-head     | `users`                       | Transfer the Accounting Head role                           |
+| GET /api/users                      | `users`                       | List the accounts the caller manages (never password data)  |
+| POST /api/users                     | `users`                       | Add an account (with price book access for PM/PA)           |
+| POST /api/users/accounting-head     | `users` (Admin)               | Transfer the Accounting Head role                           |
+| POST /api/users/product-head        | `users` (Admin)               | Transfer the Product Head role                              |
 | PATCH /api/users/:id/role           | `users`                       | Change a role                                               |
 | PATCH /api/users/:id/active         | `users`                       | Activate or deactivate an account                           |
-| GET /api/pricing                    | `price-books` or `calculator` | All price books                                             |
+| PATCH /api/users/:id/name           | `users`                       | Change the person's name                                    |
+| POST /api/users/:id/password        | `users`                       | Reset the password (ends that person's sessions)            |
+| POST /api/users/:id/resign          | `users`                       | Mark a Product Manager or Product Assistant Resigned        |
+| PUT /api/users/:id/access           | `users`                       | Replace a PM's or PA's price book access                    |
+| GET /api/pricing                    | `price-books` or `calculator` | The price books the caller may see, and what they may do    |
 | POST /api/price-books               | `price-books`                 | Create a price book                                         |
-| POST /api/price-books/import        | `price-books`                 | Save imported ZenPOS price books                            |
+| POST /api/price-books/import        | `price-book-import`           | Save imported ZenPOS price books                            |
 | PUT /api/price-books/:id            | `price-books`                 | Save changes to a price book                                |
 | POST /api/price-books/:id/duplicate | `price-books`                 | Duplicate as an inactive copy                               |
 | PATCH /api/price-books/:id/active   | `price-books`                 | Activate or deactivate                                      |
@@ -398,9 +440,9 @@ $env:SAMPLE_SALES="C:/Users/Daveee/Downloads/Sales Report.xlsx"
 npm run test:e2e
 ```
 
-Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head transfer, account management, price book create/edit/duplicate/activate, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
+Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
 
-`npm test` also runs the frontend checks (`frontend/test/`, over the shared domain code in `shared/domain/`): money and percentage rounding, role permissions, the single Accounting Head rule, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
+`npm test` also runs the frontend checks (`frontend/test/`, over the shared domain code in `shared/domain/`): money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
 Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules and row mapping. Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
 
