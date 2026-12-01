@@ -85,7 +85,9 @@ const ACCOUNTANT: UserAccount = {
 export function authorize(app: INestApplication, account: UserAccount = ACCOUNTANT): string {
   process.env['AUTH_SECRET'] ||= 'test-secret-test-secret-test-secret-123';
   captureActivity(app);
-  app.get(AccountsRepository).findById = async () => account;
+  const accounts = app.get(AccountsRepository);
+  accounts.findById = async () => account;
+  accounts.findForSession = async () => ({ account, passwordChangedAt: null });
   return 'Bearer ' + app.get(TokenService).sign(account.id);
 }
 

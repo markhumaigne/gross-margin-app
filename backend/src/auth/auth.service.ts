@@ -44,6 +44,10 @@ export class AuthService {
       throw new UnauthorizedException(SIGN_IN_MESSAGES.invalid);
     }
     const account = found.account;
+    if (account.resignedAt) {
+      await this.failed(actorOf(account), SIGN_IN_MESSAGES.resigned);
+      throw new ForbiddenException(SIGN_IN_MESSAGES.resigned);
+    }
     if (!account.active) {
       await this.failed(actorOf(account), SIGN_IN_MESSAGES.inactive);
       throw new ForbiddenException(SIGN_IN_MESSAGES.inactive);

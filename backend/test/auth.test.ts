@@ -150,7 +150,10 @@ test('activity filters are checked before any query runs', () =>
 test("an inactive account's token is refused", () =>
   withApp(async (app) => {
     const header = authorize(app);
-    app.get(AccountsRepository).findById = async () => ({ ...admin, active: false });
+    app.get(AccountsRepository).findForSession = async () => ({
+      account: { ...admin, active: false },
+      passwordChangedAt: null,
+    });
     await request(app.getHttpServer())
       .get('/api/config/defaults')
       .set('Authorization', header)
@@ -178,7 +181,7 @@ test('sign-in accepts any case and surrounding spaces in the username', () =>
       .post('/api/auth/login')
       .send({ username: ' ADMIN ', password: 'Admin123!' })
       .expect(200);
-    assert.equal(app.get(TokenService).verify(response.body.token), 'u-1');
+    assert.equal(app.get(TokenService).verify(response.body.token)?.userId, 'u-1');
     assert.deepEqual(response.body.user, admin);
     const text = JSON.stringify(response.body).toLowerCase();
     assert.ok(!text.includes('password'));
@@ -230,7 +233,10 @@ test('sign-in and sign-out are logged with the account as it is now', () =>
       .post('/api/auth/login')
       .send({ username: 'Admin', password: 'Admin123!' })
       .expect(200);
-    app.get(AccountsRepository).findById = async () => admin;
+    app.get(AccountsRepository).findForSession = async () => ({
+      account: admin,
+      passwordChangedAt: null,
+    });
     await request(app.getHttpServer())
       .post('/api/auth/logout')
       .set('Authorization', 'Bearer ' + response.body.token)
