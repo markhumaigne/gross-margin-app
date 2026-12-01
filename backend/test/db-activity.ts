@@ -35,7 +35,12 @@ async function setup() {
     accountant: await user('u-2'),
     product: await user('u-4'),
     accounts: new AccountsService(prisma, repository, activity),
-    pricing: new PricingService(prisma, new PricingRepository(prisma), activity),
+    pricing: new PricingService(
+      prisma,
+      new PricingRepository(prisma),
+      activity,
+      new AccountsRepository(prisma),
+    ),
     auth: new AuthService(repository, new TokenService(), activity),
   };
 }
@@ -161,7 +166,7 @@ test('an account change is not saved when its log entry cannot be', async () => 
 test('price book edits are logged per kind of change, with before and after values', async () => {
   const { db, pricing, product, since } = await setup();
   try {
-    const stored = (await pricing.snapshot()).books.find((b) => b.id === 'PL000030')!;
+    const stored = (await pricing.snapshot(product)).books.find((b) => b.id === 'PL000030')!;
     const draft = draftFromBook(stored);
     draft.entries[0].manual.netPrice = '2495';
     draft.entries.pop();
@@ -190,7 +195,7 @@ test('refused actions are logged and change nothing', async () => {
   const { db, pricing, accounts, admin, product, since } = await setup();
   try {
     await assert.rejects(accounts.setActive(admin, 'u-1', false));
-    const stored = (await pricing.snapshot()).books.find((b) => b.id === 'PL000013')!;
+    const stored = (await pricing.snapshot(product)).books.find((b) => b.id === 'PL000013')!;
     await assert.rejects(
       pricing.update(product, 'PL000013', draftFromBook(stored), '2000-01-01T00:00:00.000Z'),
       (e: { status?: number }) => e.status === 409,

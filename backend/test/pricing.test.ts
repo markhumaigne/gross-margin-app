@@ -56,3 +56,18 @@ test('an import with a malformed Price ID is rejected before saving', () =>
       })
       .expect(400);
   }));
+
+test('Product Managers and Product Assistants cannot import price books', () =>
+  withApp(async (app) => {
+    for (const role of ['product-manager', 'product-assistant'] as const) {
+      const response = await request(app.getHttpServer())
+        .post('/api/price-books/import')
+        .set('Authorization', authorize(app, { ...productHead, id: 'u-4', role }))
+        .send({})
+        .expect(403);
+      assert.equal(
+        response.body.message,
+        'Only the Product Head or an Admin can import price books.',
+      );
+    }
+  }));
