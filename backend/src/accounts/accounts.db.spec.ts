@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { test } from '../../shared/testing/harness';
-import { freshDb } from './db-helpers';
-import { AccountsRepository } from '../src/accounts/accounts.repository';
-import { AccountsService } from '../src/accounts/accounts.service';
-import { ActivityLogService } from '../src/activity/activity-log.service';
-import { AuthService } from '../src/auth/auth.service';
-import { TokenService } from '../src/auth/token.service';
-import type { PrismaService } from '../src/database/prisma.service';
-import { SEED_USERS } from '../../shared/seed/users';
+import { test } from '../../../shared/testing/harness';
+import { freshDb } from '../../test/db-helpers';
+import { AccountsRepository } from './accounts.repository';
+import { AccountsService } from './accounts.service';
+import { ActivityLogService } from '../activity/activity-log.service';
+import { AuthService } from '../auth/auth.service';
+import { TokenService } from '../auth/token.service';
+import type { PrismaService } from '../database/prisma.service';
+import { SEED_USERS } from '../../../shared/accounts/seed';
 
 const service = (db: unknown) => {
   const prisma = db as PrismaService;

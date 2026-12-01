@@ -10,7 +10,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { z } from 'zod';
-import type { SetActiveRequest } from '../../../shared/api';
+import type { SetActiveRequest } from '../../../shared/accounts/api';
 import type {
   PriceBookImportRequest,
   PriceBookImportResponse,
@@ -18,7 +18,7 @@ import type {
   SavePriceBookRequest,
 } from '../../../shared/price-books/api';
 import type { PriceBookDraft, PricingSnapshot } from '../../../shared/price-books/price-books';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
 import { activeSchema, draftSchema, importSchema, saveSchema } from './pricing.schemas';
 import { PricingService } from './pricing.service';

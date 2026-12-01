@@ -5,8 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import type { LoginResponse } from '../../../shared/api';
-import { SIGN_IN_MESSAGES } from '../../../shared/domain/user-accounts';
+import type { LoginResponse } from '../../../shared/accounts/api';
+import { SIGN_IN_MESSAGES } from '../../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../accounts/accounts.repository';
 import { ActivityActor, ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { TokenService } from './token.service';

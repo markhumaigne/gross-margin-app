@@ -15,7 +15,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { ACTIVITY_ACTIONS, ActivityAction } from '../../../shared/domain/activity';
 import { manilaFileStamp } from '../../../shared/domain/dates';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { Calculation, Configuration, PriceSupport, Selection } from '../../../shared/models';
 import { ActivityDraft, ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { count, peso } from '../activity/describe';

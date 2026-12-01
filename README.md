@@ -175,7 +175,7 @@ After deploying, sign in as an Admin and, on **User accounts**, reset the Produc
 
 Every signed-in user has **Activity log** (`/activity`) in the sidebar. It lists log entries newest first: the date and time (stored in UTC, shown in Philippine time), who acted (username, name and role **as they were at the time**), the action, the records it affected (Price IDs, usernames or file names) and whether it succeeded or was refused. Click an entry to see its full before and after values, e.g. a Net Price going from ₱2,795.00 to ₱2,495.00 or a role going from Product Manager to Admin. **Activity** on a row of **User accounts** opens the log filtered to that person (`/activity?person=<username>`). Filter by person, role, action, record (an exact Price ID, username or file name), date range and result; **Export to Excel** downloads the filtered list (and is itself logged).
 
-Who sees what is decided by the API, not just the screen (`shared/domain/roles.ts`): Admin and the Accounting Head see every account's entries; the Product Head sees their own, their Product Managers' and Product Assistants', and earlier Product Heads'; everyone else sees only their own.
+Who sees what is decided by the API, not just the screen (`shared/accounts/roles.ts`): Admin and the Accounting Head see every account's entries; the Product Head sees their own, their Product Managers' and Product Assistants', and earlier Product Heads'; everyone else sees only their own.
 
 What is logged:
 
@@ -448,13 +448,19 @@ Backend unit tests (`npm test`, no database) also cover accounts, sign-in and pe
 
 ## Project layout
 
-The code is moving to feature folders: each feature gets a folder with the same name in every layer, and each check sits next to the code it tests. Price books have moved; accounts, activity and the calculator follow.
+The code is moving to feature folders: each feature gets a folder with the same name in every layer, and each check sits next to the code it tests. Price books and accounts have moved; activity and the calculator follow.
 
 ```text
 shared/price-books/                       Price book rules, access, ZenPOS import, Support, Price ID matching, seed, API types
 backend/src/price-books/                  /api/pricing and /api/price-books: controller, service, repository
 frontend/src/app/features/price-books/    List, editor, product picker, their services and the sample price book
 e2e/price-books/                          Price book browser tests
+
+shared/accounts/                          Roles and permissions, account rules, sign-in messages, seed users, API types
+backend/src/accounts/                     /api/users controller, service and repository
+backend/src/auth/                         Sign-in, tokens, auth guard and permissions, used by every feature
+frontend/src/app/features/accounts/       User accounts page, access picker and their service
+e2e/accounts/                             Sign-in, role access and account browser tests
 ```
 
 Not moved yet:
@@ -470,7 +476,7 @@ frontend/src/app/
   app.routes.ts                     Routes and role guards
   core/                             API-backed sign-in, guards, interceptor and services
   layout/                           Shared sidebar/topbar shell
-  pages/                            Login, access denied, users, activity
+  pages/                            Login, access denied, activity
   domain/                           Sales export parsing and the sample Sales Report file
   mock-data/                        Downloadable sample Sales Report
 frontend/test/                      Frontend and shared checks not yet next to their code (ts-node)
@@ -479,15 +485,11 @@ backend/src/
   calculation/                      Decimal.js calculations, allocations and matching
   config/                           Local JSON defaults and validation
   database/                         Prisma client, row mappers, locks and first-run seeding
-  auth/                             Sign-in, tokens, auth guard and permissions
-  accounts/                         /api/users controller, service and repository
   activity/                         /api/activity, the activity log and its export
 backend/prisma/                     schema.prisma, migrations and the seed CLI
 backend/scripts/                    Test schema preparation
 shared/models.ts                    API contracts and exact output column definitions
-shared/api.ts                       Request/response types for the account API
-shared/domain/                      Framework-free money, dates, roles, accounts and activity logic
-shared/seed/                        Demo users used by the seed
+shared/domain/                      Framework-free money, dates and activity logic
 shared/testing/                     The test harness, and the loader that finds *.spec.ts files
 backend/test/                       Unit/integration and actual-report checks not yet next to their code
 e2e/                                Browser workflow tests

@@ -8,7 +8,7 @@ import {
   validateActivityFilter,
 } from '../../../shared/domain/activity';
 import { manilaFileStamp } from '../../../shared/domain/dates';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser } from '../auth/permissions';
 import { activityWorkbook, describeFilter } from './activity-export';
 import { ActivityLogService, actorOf } from './activity-log.service';

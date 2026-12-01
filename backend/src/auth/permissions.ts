@@ -1,6 +1,6 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { Permission } from '../../../shared/domain/roles';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { Permission } from '../../../shared/accounts/roles';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 
 export const PUBLIC_KEY = 'auth:public';
 export const PERMISSIONS_KEY = 'auth:permissions';

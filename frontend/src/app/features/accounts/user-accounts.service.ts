@@ -9,18 +9,18 @@ import type {
   SetActiveRequest,
   TransferAccountingHeadRequest,
   TransferProductHeadRequest,
-} from '../../../../shared/api';
-import type { PriceAccess } from '../../../../shared/price-books/price-access';
-import { Result } from '../../../../shared/domain/result';
-import { AssignableRole, Role } from '../../../../shared/domain/roles';
+} from '../../../../../shared/accounts/api';
+import type { PriceAccess } from '../../../../../shared/price-books/price-access';
+import { Result } from '../../../../../shared/domain/result';
+import { AssignableRole, Role } from '../../../../../shared/accounts/roles';
 import {
   accountingHead,
   NewUserDraft,
   productHead,
   UserAccount,
-} from '../../../../shared/domain/user-accounts';
-import { apiResult } from './api-result';
-import { AuthService } from './auth.service';
+} from '../../../../../shared/accounts/user-accounts';
+import { apiResult } from '../../core/api-result';
+import { AuthService } from '../../core/auth.service';
 
 const userUrl = (id: string, action: string) => `/api/users/${encodeURIComponent(id)}/${action}`;
 

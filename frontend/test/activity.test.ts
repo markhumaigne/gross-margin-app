@@ -11,7 +11,7 @@ import {
   validateActivityFilter,
 } from '../../shared/domain/activity';
 import { manilaFileStamp } from '../../shared/domain/dates';
-import { activityScope, ROLE_LABELS } from '../../shared/domain/roles';
+import { activityScope, ROLE_LABELS } from '../../shared/accounts/roles';
 
 test('Admin and Accounting Head see every entry; product staff only their own', () => {
   assert.equal(activityScope('admin'), 'all');

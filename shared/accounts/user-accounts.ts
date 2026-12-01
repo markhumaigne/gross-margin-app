@@ -1,5 +1,5 @@
 import { NO_ACCESS, PriceAccess, validateAccess } from '../price-books/price-access';
-import { fail, ok, Result } from './result';
+import { fail, ok, Result } from '../domain/result';
 import { AssignableRole, isProductStaff, PRODUCT_STAFF_ROLES, Role, ROLE_LABELS } from './roles';
 
 /** A user account as the browser sees it: never carries a password or hash. */

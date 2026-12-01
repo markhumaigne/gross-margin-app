@@ -6,7 +6,7 @@ import {
   pathPermission,
   Permission,
   Role,
-} from '../../../../shared/domain/roles';
+} from '../../../../shared/accounts/roles';
 import { AuthService } from './auth.service';
 
 /** Signed-out visitors go to the sign-in page and come back afterwards. */

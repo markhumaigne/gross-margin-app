@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { expectFail, expectOk, test } from '../../shared/testing/harness';
+import { expectFail, expectOk, test } from '../testing/harness';
 import {
   accountStatus,
   addUser,
@@ -15,8 +15,8 @@ import {
   transferProductHead,
   UserAccount,
   visibleAccounts,
-} from '../../shared/domain/user-accounts';
-import { SEED_USERS } from '../../shared/seed/users';
+} from './user-accounts';
+import { SEED_USERS } from './seed';
 
 const USERS: readonly UserAccount[] = SEED_USERS.map(({ password: _password, ...u }) => u);
 const ADMIN = { id: 'u-1', role: 'admin' as const };

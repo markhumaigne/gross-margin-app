@@ -33,9 +33,9 @@ import {
   savePriceBook,
   setPriceBookActive,
 } from '../../../shared/price-books/price-books';
-import { isProductStaff } from '../../../shared/domain/roles';
+import { isProductStaff } from '../../../shared/accounts/roles';
 import type { Result } from '../../../shared/domain/result';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import type { ZenposPriceBook } from '../../../shared/price-books/zenpos-price-book';
 import { AccountsRepository } from '../accounts/accounts.repository';
 import { ActivityDraft, ActivityLogService, actorOf } from '../activity/activity-log.service';

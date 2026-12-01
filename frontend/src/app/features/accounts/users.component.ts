@@ -5,8 +5,8 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { AuthService } from '../../core/auth.service';
-import { PricingWorkspaceService } from '../../features/price-books/pricing-workspace.service';
-import { UserAccountsService } from '../../core/user-accounts.service';
+import { PricingWorkspaceService } from '../price-books/pricing-workspace.service';
+import { UserAccountsService } from './user-accounts.service';
 import {
   describeAccess,
   NO_ACCESS,
@@ -18,12 +18,12 @@ import {
   isProductStaff,
   Role,
   ROLE_LABELS,
-} from '../../../../../shared/domain/roles';
+} from '../../../../../shared/accounts/roles';
 import {
   accountStatus,
   assignableRoles,
   UserAccount,
-} from '../../../../../shared/domain/user-accounts';
+} from '../../../../../shared/accounts/user-accounts';
 import { AccessPickerComponent } from './access-picker.component';
 
 type Dialog =

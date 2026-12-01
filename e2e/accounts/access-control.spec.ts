@@ -1,5 +1,5 @@
-import { test, expect } from './fixtures';
-import { ACCOUNTS, navigateInApp, navLinks, signIn, signOut } from './helpers';
+import { test, expect } from '../fixtures';
+import { ACCOUNTS, navigateInApp, navLinks, signIn, signOut } from '../helpers';
 
 test('unauthenticated deep link goes to sign-in and returns after login', async ({ page }) => {
   await page.goto('/users');

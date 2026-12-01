@@ -1,4 +1,4 @@
-import { UserAccount } from '../domain/user-accounts';
+import { UserAccount } from './user-accounts';
 
 /** A seed account with its demo password; the password is hashed before it is stored. */
 export interface SeedUser extends UserAccount {

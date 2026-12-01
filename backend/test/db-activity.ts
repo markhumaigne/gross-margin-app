@@ -14,7 +14,7 @@ import type { PrismaService } from '../src/database/prisma.service';
 import { PricingRepository } from '../src/price-books/pricing.repository';
 import { PricingService } from '../src/price-books/pricing.service';
 import { draftFromBook } from '../../shared/price-books/price-books';
-import type { UserAccount } from '../../shared/domain/user-accounts';
+import type { UserAccount } from '../../shared/accounts/user-accounts';
 
 /**
  * The log is append-only, so these tests never clear it: each one reads only the entries written

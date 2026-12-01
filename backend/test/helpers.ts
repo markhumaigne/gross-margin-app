@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import * as XLSX from 'xlsx';
-import type { UserAccount } from '../../shared/domain/user-accounts';
+import type { UserAccount } from '../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import { ActivityDraft, ActivityLogService } from '../src/activity/activity-log.service';
 import { TokenService } from '../src/auth/token.service';

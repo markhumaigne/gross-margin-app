@@ -6,8 +6,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { hasPermission, Permission } from '../../../shared/domain/roles';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import { hasPermission, Permission } from '../../../shared/accounts/roles';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../accounts/accounts.repository';
 import { ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { DENIED_MESSAGES, PERMISSIONS_KEY, PUBLIC_KEY, SIGN_IN_AGAIN } from './permissions';

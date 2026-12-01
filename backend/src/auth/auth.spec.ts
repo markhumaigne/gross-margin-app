@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { test } from '../../shared/testing/harness';
-import { authorize, captureActivity } from './helpers';
-import { createApplication } from '../src/create-app';
-import { AccountsRepository, escapeLike } from '../src/accounts/accounts.repository';
-import { TokenService } from '../src/auth/token.service';
-import { ActivityLogService } from '../src/activity/activity-log.service';
-import { SIGN_IN_MESSAGES, UserAccount } from '../../shared/domain/user-accounts';
+import { test } from '../../../shared/testing/harness';
+import { authorize, captureActivity } from '../../test/helpers';
+import { createApplication } from '../create-app';
+import { AccountsRepository } from '../accounts/accounts.repository';
+import { TokenService } from './token.service';
+import { ActivityLogService } from '../activity/activity-log.service';
+import { SIGN_IN_MESSAGES, UserAccount } from '../../../shared/accounts/user-accounts';
 
 const admin: UserAccount = {
   id: 'u-1',
@@ -263,8 +263,3 @@ test('no token is handed out when the sign-in cannot be logged', () =>
       .expect(500);
     assert.equal(response.body.token, undefined);
   }));
-
-test('escapeLike makes pattern characters literal and leaves plain names alone', () => {
-  assert.equal(escapeLike('a_b%c\\'), 'a\\_b\\%c\\\\');
-  assert.equal(escapeLike('pricing.lead-1'), 'pricing.lead-1');
-});

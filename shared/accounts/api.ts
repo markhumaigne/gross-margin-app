@@ -1,6 +1,6 @@
-import type { PriceAccess } from './price-books/price-access';
-import type { AssignableRole, Role } from './domain/roles';
-import type { UserAccount } from './domain/user-accounts';
+import type { PriceAccess } from '../price-books/price-access';
+import type { AssignableRole, Role } from './roles';
+import type { UserAccount } from './user-accounts';
 
 export interface LoginRequest {
   username: string;

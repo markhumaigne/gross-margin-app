@@ -1,6 +1,6 @@
 import { isIsoDate } from './dates';
-import { activityScope, Role, ROLE_LABELS, teamRoles } from './roles';
-import type { UserAccount } from './user-accounts';
+import { activityScope, Role, ROLE_LABELS, teamRoles } from '../accounts/roles';
+import type { UserAccount } from '../accounts/user-accounts';
 
 /** Every action the activity log records, grouped for the Activity page's filter. */
 export const ACTIVITY_ACTIONS = {
