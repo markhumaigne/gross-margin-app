@@ -1,5 +1,7 @@
 import { test, expect, Page } from './fixtures';
+import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
+import { ITEM_COLUMNS } from '../shared/models';
 import { SAMPLE_EXPORT_ROWS } from '../frontend/src/app/mock-data/sample-export';
 import { SAMPLE_PRICE_BOOK_ROWS } from '../frontend/src/app/mock-data/sample-price-book';
 import { ACCOUNTS, editNetPrice, signIn, signOut } from './helpers';
@@ -306,4 +308,81 @@ test('Supplier Support from a PS book shows in the calculated report and GrossMa
   await expect(row.locator('td').nth(20)).toContainText(
     '+ ₱200.00 supplier support (PS000015: ₱100.00 × 2)',
   );
+});
+
+test('Supplier Support still counts after the PS book is deactivated', async ({ page }) => {
+  await signIn(page, ...ACCOUNTS.product);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet(SAMPLE_PRICE_BOOK_ROWS.map((r) => [...r])),
+    'Price Book',
+  );
+  await page.getByLabel('Import ZenPOS price book files').setInputFiles({
+    name: 'Sample ZenPOS Price Book PS000015.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+  });
+  await expect(page.getByRole('status')).toContainText('PS000015 created');
+  await page.getByRole('link', { name: 'Edit PS000015' }).click();
+  await page.getByLabel('Support for 4800000600016').fill('100');
+  await page.getByRole('button', { name: 'Save price book' }).click();
+  await expect(page.getByRole('status')).toContainText('saved');
+  // Deactivating stops the price-book price only; the promotion's sales still earn Support.
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.getByRole('link', { name: 'Price books' }).click();
+  await page.getByRole('button', { name: 'Deactivate PS000015' }).click();
+  await expect(page.getByRole('status')).toContainText('PS000015 deactivated');
+  await signOut(page);
+  await signIn(page, ...ACCOUNTS.accounting);
+  // Pay the headset sale by card so it appears in the calculated report.
+  const rows = SAMPLE_EXPORT_ROWS.map((r) =>
+    r[0] === '4800000600016' ? r.map((c, i) => (i === 13 ? 'BDO STRAIGHT' : c)) : [...r],
+  );
+  const sales = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(sales, XLSX.utils.aoa_to_sheet(rows), 'Sales Report by Product');
+  await page.getByLabel('Upload Sales Report', { exact: true }).setInputFiles({
+    name: 'Sales Report by Product.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: XLSX.write(sales, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+  });
+  const calculate = page.getByRole('button', { name: 'Calculate Bank Rate Deductions' });
+  await expect(calculate).toBeEnabled();
+  await page.getByLabel('Cost basis', { exact: true }).selectOption('unit');
+  await calculate.click();
+  const table = page.getByRole('table', { name: 'Calculated Sales Report' });
+  await expect(table).toBeVisible();
+  await page.getByLabel('Search results').fill('4800000600016');
+  const row = table.locator('tbody tr').first();
+  await expect(row.locator('td').nth(5)).toHaveText('PS000015');
+  await expect(row.locator('td').nth(9)).toHaveText('₱200.00');
+  await expect(row.locator('td').nth(20)).toContainText(
+    '+ ₱200.00 supplier support (PS000015: ₱100.00 × 2)',
+  );
+  await expect(page.locator('.metric').filter({ hasText: 'Support to claim' })).toContainText(
+    '₱200.00',
+  );
+  await expect(
+    page
+      .getByRole('table', { name: 'Gross margin by product' })
+      .getByRole('row')
+      .filter({ hasText: '4800000600016' }),
+  ).toContainText('₱200.00');
+  const comparison = comparisonRow(page, 'PS000015', '4800000600016');
+  await expect(comparison).toContainText('Price book inactive');
+  await expect(comparison).toContainText('₱200.00');
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Download Calculated Excel Report/ }).click();
+  const stream = await (await downloaded).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const report = new ExcelJS.Workbook();
+  await report.xlsx.load(Buffer.concat(chunks) as any);
+  const sheet = report.getWorksheet('Item Bank Deductions')!;
+  const column = (key: string) => ITEM_COLUMNS.findIndex((c) => c.key === key) + 1;
+  const headset = sheet
+    .getSheetValues()
+    .findIndex((r) => Array.isArray(r) && r[column('productId')] === '4800000600016');
+  expect(headset).toBeGreaterThan(1);
+  expect(sheet.getCell(headset, column('supplierSupport')).value).toBe(200);
 });
