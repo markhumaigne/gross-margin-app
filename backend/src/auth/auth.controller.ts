@@ -1,12 +1,16 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import type { LoginRequest, LoginResponse } from '../../../shared/api';
 import type { UserAccount } from '../../../shared/domain/user-accounts';
+import { ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { AuthService } from './auth.service';
 import { CurrentUser, Public } from './permissions';
 
 @Controller('api/auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly activity: ActivityLogService,
+  ) {}
 
   @Public()
   @Post('login')
@@ -15,10 +19,17 @@ export class AuthController {
     return this.auth.signIn(body?.username as string, body?.password as string);
   }
 
-  /** Tokens live in browser memory only; there is nothing to revoke on the server. */
+  /** Tokens live in browser memory only; there is nothing to revoke, but the sign-out is logged. */
   @Post('logout')
   @HttpCode(204)
-  logout(): void {}
+  async logout(@CurrentUser() user: UserAccount): Promise<void> {
+    await this.activity.record({
+      actor: actorOf(user),
+      action: 'auth.signed-out',
+      targets: [user.username],
+      summary: `Signed out of ${user.username}`,
+    });
+  }
 
   @Get('me')
   me(@CurrentUser() user: UserAccount): UserAccount {

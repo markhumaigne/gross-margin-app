@@ -5,6 +5,7 @@ import { test } from './harness';
 import { freshDb } from './db-helpers';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import type { PrismaService } from '../src/database/prisma.service';
+import { ActivityLogService } from '../src/activity/activity-log.service';
 import { PricingRepository } from '../src/pricing/pricing.repository';
 import { PricingService } from '../src/pricing/pricing.service';
 import { draftFromBook, PriceBookDraft } from '../../shared/domain/price-books';
@@ -15,7 +16,13 @@ const setup = async () => {
   const db = await freshDb();
   const prisma = db as unknown as PrismaService;
   const actor = (await new AccountsRepository(prisma).findById('u-3'))!;
-  return { db, actor, pricing: new PricingService(prisma, new PricingRepository(prisma)) };
+  const activity = new ActivityLogService(prisma);
+  return {
+    db,
+    actor,
+    activity,
+    pricing: new PricingService(prisma, new PricingRepository(prisma), activity),
+  };
 };
 
 const blankDraft = (values: Partial<PriceBookDraft>): PriceBookDraft => ({
@@ -125,10 +132,10 @@ test('two new books saved at once both persist', async () => {
 });
 
 test('deleting a book removes its entries', async () => {
-  const { db, pricing } = await setup();
+  const { db, actor, pricing } = await setup();
   try {
     assert.ok((await db.priceBookEntry.count({ where: { priceBookId: 'PL000030' } })) > 0);
-    const snapshot = await pricing.remove('PL000030');
+    const snapshot = await pricing.remove(actor, 'PL000030');
     assert.ok(!snapshot.books.some((b) => b.id === 'PL000030'));
     assert.equal(await db.priceBookEntry.count({ where: { priceBookId: 'PL000030' } }), 0);
   } finally {

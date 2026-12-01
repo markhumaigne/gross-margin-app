@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { test } from './harness';
 import { freshDb } from './db-helpers';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
+import { ActivityLogService } from '../src/activity/activity-log.service';
 import { AuthService } from '../src/auth/auth.service';
 import { TokenService } from '../src/auth/token.service';
 import type { PrismaService } from '../src/database/prisma.service';
@@ -28,6 +29,7 @@ test('sign-in matches the exact username, not a pattern', async () => {
     const auth = new AuthService(
       new AccountsRepository(db as unknown as PrismaService),
       new TokenService(),
+      new ActivityLogService(db as unknown as PrismaService),
     );
     assert.equal((await auth.signIn('A_B', 'Password-ab1')).user.id, 'x-1');
     assert.equal((await auth.signIn(' AXB ', 'Password-axb2')).user.id, 'x-2');

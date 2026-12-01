@@ -25,10 +25,10 @@ test('migrations enable RLS on every table and drop the product catalog', async 
   await client.connect();
   try {
     const { rows } = await client.query(
-      "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = $1::regnamespace AND relname IN ('users','price_books','price_book_entries','_prisma_migrations')",
+      "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = $1::regnamespace AND relname IN ('users','price_books','price_book_entries','_prisma_migrations','activity_log','activity_log_settings')",
       [schema],
     );
-    assert.equal(rows.length, 4);
+    assert.equal(rows.length, 6);
     assert.ok(rows.every((r) => r.relrowsecurity === true));
     const products = await client.query(
       "SELECT 1 FROM pg_class WHERE relnamespace = $1::regnamespace AND relname = 'products'",

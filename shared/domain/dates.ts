@@ -35,3 +35,19 @@ export function isIsoDate(value: string): boolean {
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   );
 }
+
+const MANILA_STAMP = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+/** Asia/Manila date and time for file names, e.g. "20261201_091504". */
+export function manilaFileStamp(now: Date = new Date()): string {
+  return MANILA_STAMP.format(now).replace(/[-:]/g, '').replace(' ', '_');
+}

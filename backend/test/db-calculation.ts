@@ -8,7 +8,7 @@ import { reportFixture } from './helpers';
 import { createApplication } from '../src/create-app';
 import { TEST_DB } from './db-settings';
 
-test('a calculation writes nothing to the database', async () => {
+test('a calculation writes nothing to the database but its activity log entries', async () => {
   const db = await freshDb();
   const app = await createApplication(true);
   await app.init();
@@ -19,6 +19,7 @@ test('a calculation writes nothing to the database', async () => {
       await db.priceBookEntry.count(),
     ];
     const before = await counts();
+    const [{ now: since }] = await db.$queryRaw<{ now: Date }[]>`SELECT now() AS now`;
     const server = app.getHttpServer();
     const login = await request(server)
       .post('/api/auth/login')
@@ -54,6 +55,25 @@ test('a calculation writes nothing to the database', async () => {
       .send(calculated.body)
       .expect(201);
     assert.deepEqual(await counts(), before);
+    // Only the activity log grows, and it keeps the file name, row count and totals: no sales rows.
+    const logged = await db.activityLog.findMany({
+      where: { occurredAt: { gte: since }, actorId: 'u-2' },
+      orderBy: { id: 'asc' },
+    });
+    assert.deepEqual(
+      logged.map((e) => e.action),
+      [
+        'auth.signed-in',
+        'calculator.file-uploaded',
+        'calculator.calculated',
+        'calculator.report-downloaded',
+      ],
+    );
+    assert.equal((logged[2].details as Record<string, unknown>)['fileName'], 'sales.xlsx');
+    assert.equal((logged[2].details as Record<string, unknown>)['rows'], 2);
+    const text = JSON.stringify(logged.map(({ id: _id, ...rest }) => rest));
+    for (const value of ['Laptop', 'Mouse', 'BDO 3 MOS', 'Cash'])
+      assert.ok(!text.includes(value), value + ' must not be logged');
 
     const url = new URL(TEST_DB.directUrl);
     url.searchParams.delete('schema');
@@ -66,7 +86,14 @@ test('a calculation writes nothing to the database', async () => {
       );
       assert.deepEqual(
         rows.map((r) => r.table_name),
-        ['_prisma_migrations', 'price_book_entries', 'price_books', 'users'],
+        [
+          '_prisma_migrations',
+          'activity_log',
+          'activity_log_settings',
+          'price_book_entries',
+          'price_books',
+          'users',
+        ],
       );
     } finally {
       await client.end();
