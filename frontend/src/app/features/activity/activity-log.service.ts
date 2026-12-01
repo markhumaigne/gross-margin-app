@@ -9,7 +9,7 @@ import {
   activityQuery,
 } from '../../../../../shared/activity/activity';
 import { Result } from '../../../../../shared/domain/result';
-import { saveDownload } from '../../services/excel-api.service';
+import { saveDownload } from '../../core/downloads';
 import { apiResult } from '../../core/api-result';
 
 /**

@@ -14,11 +14,11 @@ import { PricingController } from './price-books/pricing.controller';
 import { PricingRepository } from './price-books/pricing.repository';
 import { PricingService } from './price-books/pricing.service';
 import { PrismaService } from './database/prisma.service';
-import { ExcelController } from './excel/excel.controller';
-import { ExcelService } from './excel/excel.service';
-import { ExcelExportService } from './excel/excel-export.service';
-import { CalculationService } from './calculation/calculation.service';
-import { ConfigService } from './config/config.service';
+import { ExcelController } from './calculator/excel/excel.controller';
+import { ExcelService } from './calculator/excel/excel.service';
+import { ExcelExportService } from './calculator/excel/excel-export.service';
+import { CalculationService } from './calculator/calculation/calculation.service';
+import { ConfigService } from './calculator/config/config.service';
 import { HealthController } from './health.controller';
 @Module({
   controllers: [

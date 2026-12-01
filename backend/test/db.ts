@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import { runAll } from '../../shared/testing/harness';
 import { loadSpecs } from '../../shared/testing/specs';
 import './db-schema';
-import './db-calculation';
 
 // Database checks next to the code in backend/src (`*.db.spec.ts`).
 loadSpecs([join(__dirname, '../src')], 'db');

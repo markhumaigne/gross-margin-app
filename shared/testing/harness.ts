@@ -3,12 +3,12 @@ import type { Result } from '../domain/result';
 
 interface TestCase {
   name: string;
-  run: () => void | Promise<void>;
+  run: () => unknown;
 }
 
 export const tests: TestCase[] = [];
 
-export function test(name: string, run: () => void | Promise<void>): void {
+export function test(name: string, run: () => unknown): void {
   tests.push({ name, run });
 }
 

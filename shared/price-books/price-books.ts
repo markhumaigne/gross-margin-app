@@ -8,7 +8,7 @@ import {
   validateEntryDraft,
 } from './pricing';
 import { fail, ok, Result } from '../domain/result';
-import type { PriceSupport } from '../models';
+import type { PriceSupport } from '../calculator/models';
 import type { PricingAccess } from './price-access';
 
 export interface PriceBook {

@@ -4,7 +4,7 @@ import type { UserAccount } from '../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import { ActivityDraft, ActivityLogService } from '../src/activity/activity-log.service';
 import { TokenService } from '../src/auth/token.service';
-import { Sale, PaymentPart } from '../../shared/models';
+import { Sale, PaymentPart } from '../../shared/calculator/models';
 export function sale(values: Partial<Sale> = {}): Sale {
   return {
     source: { file: 'sales.xlsx', sheet: 'Sales Report', row: 2 },
