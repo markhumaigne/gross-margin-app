@@ -132,7 +132,7 @@ export const ACTIVITY_PAGE_SIZE = 50;
 export type ActivityVisibility =
   | { kind: 'all' }
   | { kind: 'own'; actorId: string }
-  | { kind: 'team'; actorId: string; roles: readonly Role[] };
+  | { kind: 'team'; actorId: string; roles: readonly string[] };
 
 export function activityVisibility(viewer: Pick<UserAccount, 'id' | 'role'>): ActivityVisibility {
   const scope = activityScope(viewer.role);

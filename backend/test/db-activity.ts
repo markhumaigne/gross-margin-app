@@ -298,6 +298,32 @@ test('Admin and Accounting Head see every entry; others see only their own', asy
   }
 });
 
+test('the Product Head sees their team’s entries, not an Admin’s', async () => {
+  const { db, activity, pricing, accounts, admin, product, since } = await setup();
+  try {
+    await pricing.setActive(product, 'PL000030', false);
+    await accounts.setActive(admin, 'u-5', false);
+    const head = (await new AccountsRepository(db as unknown as PrismaService).findById('u-3'))!;
+    const today = since.toISOString().slice(0, 10);
+    const seen = (await activity.list(head, { from: today })).entries.filter(
+      (e) => new Date(e.occurredAt) >= since,
+    );
+    assert.deepEqual(
+      seen.map((e) => [e.actorUsername, e.action]),
+      [['productmanager', 'price-book.deactivated']],
+    );
+    const adminEntry = (await newEntries(db, since)).find((e) => e.actorId === 'u-1')!;
+    await assert.rejects(
+      activity.find(head, adminEntry.id.toString()),
+      (e: { status?: number }) => e.status === 404,
+    );
+    const exported = await activity.entriesForExport(head, { from: today });
+    assert.ok(exported.every((r) => r.actorId !== 'u-1'));
+  } finally {
+    await db.$disconnect();
+  }
+});
+
 test('the list filters by person, role, action, record, date and result', async () => {
   const { db, activity, pricing, accounts, admin, product, since } = await setup();
   try {

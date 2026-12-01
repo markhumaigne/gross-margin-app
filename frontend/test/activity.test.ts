@@ -46,8 +46,10 @@ test('the Product Head sees their team and earlier Product Heads, not Admins', (
   assert.deepEqual(head, {
     kind: 'team',
     actorId: 'u-3',
-    roles: ['product-head', 'product-manager', 'product-assistant'],
+    roles: ['product-head', 'product-manager', 'product-assistant', 'product-team'],
   });
+  // Entries written before the migration keep the retired Product Team role.
+  assert.ok(canSeeActivity(head, { actorId: 'u-8', actorRole: 'product-team' as never }));
   assert.ok(canSeeActivity(head, { actorId: 'u-4', actorRole: 'product-manager' }));
   assert.ok(canSeeActivity(head, { actorId: 'u-5', actorRole: 'product-assistant' }));
   assert.ok(canSeeActivity(head, { actorId: 'u-8', actorRole: 'product-head' }));

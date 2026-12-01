@@ -35,6 +35,9 @@ test('Accounting Head cannot be assigned through the role select', async ({ page
   ]);
   await expect(page.getByLabel('Role for accounting')).toHaveCount(0);
   await expect(page.getByLabel('Role for productteam')).toHaveCount(0);
+  // Resetting your own password would sign you out; it is offered on other accounts only.
+  await expect(page.getByRole('button', { name: 'Reset password of admin' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reset password of accounting' })).toHaveCount(1);
 });
 
 test('Admin adds an account that can sign in', async ({ page }) => {

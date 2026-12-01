@@ -71,12 +71,13 @@ const ACTIVITY_SCOPES: Record<Role, ActivityScope> = {
 /**
  * The roles a `team` viewer manages, whose entries they see besides their own. The Product Head
  * sees their Product Managers and Product Assistants, and earlier Product Heads (so grants,
- * resets and resignations made before a transfer stay visible).
+ * resets and resignations made before a transfer stay visible), including entries written before
+ * the product roles existed, which keep the retired 'product-team' role.
  */
-const TEAM_ROLES: Record<Role, readonly Role[]> = {
+const TEAM_ROLES: Record<Role, readonly string[]> = {
   admin: [],
   'accounting-head': [],
-  'product-head': ['product-head', 'product-manager', 'product-assistant'],
+  'product-head': ['product-head', 'product-manager', 'product-assistant', 'product-team'],
   'product-manager': [],
   'product-assistant': [],
 };
@@ -85,7 +86,8 @@ export function activityScope(role: Role): ActivityScope {
   return ACTIVITY_SCOPES[role];
 }
 
-export function teamRoles(role: Role): readonly Role[] {
+/** Roles as stored on log entries, so retired roles can be included. */
+export function teamRoles(role: Role): readonly string[] {
   return TEAM_ROLES[role];
 }
 

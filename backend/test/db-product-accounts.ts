@@ -235,3 +235,35 @@ test('an access save from a stale page is refused and keeps newer grants', async
     await db.$disconnect();
   }
 });
+
+test('a refused transfer by the Product Head names no account they cannot manage', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const head = (await repository.findById('u-3'))!;
+    const since = await dbNow(db);
+    await assert.rejects(
+      accounts.transferAccountingHead(head, 'u-4', 'admin'),
+      (e: Refusal) => e.status === 400,
+    );
+    const [entry] = await entriesSince(db, since);
+    assert.equal(entry.result, 'refused');
+    assert.deepEqual(entry.targets, ['productmanager', 'u-2']);
+    assert.ok(!JSON.stringify(entry.summary).includes('accounting'));
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('renaming to the same name writes no entry', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const admin = (await repository.findById('u-1'))!;
+    const since = await dbNow(db);
+    await accounts.rename(admin, 'u-3', ' Demo Product Head ');
+    assert.deepEqual(await entriesSince(db, since), []);
+  } finally {
+    await db.$disconnect();
+  }
+});

@@ -190,16 +190,20 @@
                   [disabled]="busy()"
                   (click)="openRename(user)"
                 >
-                  Name</button
-                ><button
-                  mat-button
-                  type="button"
-                  [attr.aria-label]="'Reset password of ' + user.username"
-                  [disabled]="busy()"
-                  (click)="openPassword(user)"
-                >
-                  Password</button
-                ><button
+                  Name
+                </button>
+                @if (user.id !== currentUserId()) {
+                  <button
+                    mat-button
+                    type="button"
+                    [attr.aria-label]="'Reset password of ' + user.username"
+                    [disabled]="busy()"
+                    (click)="openPassword(user)"
+                  >
+                    Password
+                  </button>
+                }
+                <button
                   mat-button
                   type="button"
                   [attr.aria-label]="(user.active ? 'Deactivate ' : 'Activate ') + user.username"

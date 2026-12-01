@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { Client } from 'pg';
 import { test } from './harness';
@@ -190,4 +192,71 @@ test('seeded accounts store bcrypt hashes, not passwords', async () => {
   } finally {
     await db.$disconnect();
   }
+});
+
+const MIGRATIONS_DIR = path.join(__dirname, '..', 'prisma', 'migrations');
+const migrationSql = (name: string): string =>
+  readFileSync(path.join(MIGRATIONS_DIR, name, 'migration.sql'), 'utf8');
+const BEFORE_PRODUCT_ROLES = [
+  '20261126000000_init',
+  '20261126120000_rls_prisma_migrations',
+  '20261126130000_drop_products',
+  '20261201000000_activity_log',
+];
+
+/**
+ * Applies the migrations before the product roles in a throwaway schema (dropped afterwards), so
+ * the product roles migration can run against data the real database might hold.
+ */
+async function beforeProductRoles(run: (client: Client) => Promise<void>): Promise<void> {
+  const url = new URL(TEST_DB.directUrl);
+  url.searchParams.delete('schema');
+  const client = new Client({ connectionString: url.toString() });
+  const schema = 'migration_check_' + Math.random().toString(36).slice(2, 10);
+  await client.connect();
+  try {
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET search_path TO "${schema}"`);
+    await client.query('CREATE TABLE "_prisma_migrations" ("id" TEXT)');
+    for (const name of BEFORE_PRODUCT_ROLES) await client.query(migrationSql(name));
+    await run(client);
+  } finally {
+    await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await client.end();
+  }
+}
+
+const insertAccount = (client: Client, id: string, username: string, role: string) =>
+  client.query(
+    `INSERT INTO "users" ("id", "username", "display_name", "password_hash", "role", "updated_at")
+     VALUES ($1, $2, $2, 'x', $3, now())`,
+    [id, username, role],
+  );
+
+test('the migration makes the one Product Team account the Product Head', async () => {
+  await beforeProductRoles(async (client) => {
+    await insertAccount(client, 'u-1', 'admin', 'admin');
+    await insertAccount(client, 'u-3', 'productteam', 'product-team');
+    await client.query(migrationSql('20261202000000_product_roles'));
+    const { rows } = await client.query('SELECT "id", "role" FROM "users" ORDER BY "id"');
+    assert.deepEqual(rows, [
+      { id: 'u-1', role: 'admin' },
+      { id: 'u-3', role: 'product-head' },
+    ]);
+  });
+});
+
+test('the migration stops, changing nothing, with several Product Team accounts', async () => {
+  await beforeProductRoles(async (client) => {
+    await insertAccount(client, 'u-3', 'productteam', 'product-team');
+    await insertAccount(client, 'u-4', 'promo.lead', 'product-team');
+    await assert.rejects(
+      client.query(migrationSql('20261202000000_product_roles')),
+      /Found 2 Product Team accounts \(productteam, promo\.lead\)/,
+    );
+    const { rows } = await client.query('SELECT "role" FROM "users" ORDER BY "id"');
+    assert.deepEqual(rows, [{ role: 'product-team' }, { role: 'product-team' }]);
+    const grants = await client.query("SELECT to_regclass('price_type_grants') AS t");
+    assert.equal(grants.rows[0].t, null);
+  });
 });

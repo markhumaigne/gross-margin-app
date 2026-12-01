@@ -143,6 +143,7 @@ export class AccountsService {
         summary: (users) => `${this.labelOf(actor, users, targetId)} → ${name.trim()}`,
       },
       (users) => renameUser(users, actor, targetId, name),
+      { skipUnchanged: true },
     );
   }
 
@@ -248,7 +249,7 @@ export class AccountsService {
           const previous = users.find((u) => u.role === head);
           return [
             this.usernameOf(actor, users, newHolderId),
-            ...(previous ? [previous.username] : []),
+            ...(previous ? [this.usernameOf(actor, users, previous.id)] : []),
           ];
         },
         summary: (users) =>

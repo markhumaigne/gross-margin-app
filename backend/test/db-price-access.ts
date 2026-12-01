@@ -181,12 +181,18 @@ test('a created or duplicated book joins the creator’s access', async () => {
 });
 
 test('a reused Price ID does not inherit grants', async () => {
-  const { db, pricing, admin, assistant } = await setup();
+  const { db, pricing, admin, user } = await setup();
   try {
     await db.priceBookGrant.create({ data: { userId: 'u-5', priceBookId: 'PL000034' } });
+    // Read the account again each time: its access is what the database holds now.
+    assert.deepEqual(ids((await pricing.snapshot(await user('u-5'))).books), [
+      'PL000013',
+      'PL000034',
+    ]);
     await pricing.remove(admin, 'PL000034');
     await pricing.create(admin, draft({ autoId: false, id: 'PL000034' }));
-    assert.deepEqual(ids((await pricing.snapshot(assistant)).books), ['PL000013']);
+    assert.equal(await db.priceBookGrant.count({ where: { priceBookId: 'PL000034' } }), 0);
+    assert.deepEqual(ids((await pricing.snapshot(await user('u-5'))).books), ['PL000013']);
   } finally {
     await db.$disconnect();
   }
