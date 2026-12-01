@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { Db, PrismaService } from '../database/prisma.service';
 import { USER_INCLUDE, userFromRow } from '../database/mappers';
 import { planUserWrites } from './user-writes';

@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { test } from '../../shared/testing/harness';
-import { freshDb } from './db-helpers';
-import { AccountsRepository } from '../src/accounts/accounts.repository';
-import { AccountsService } from '../src/accounts/accounts.service';
-import { ActivityLogService } from '../src/activity/activity-log.service';
-import type { PrismaService } from '../src/database/prisma.service';
-import type { PrismaClient } from '../src/generated/prisma/client';
-import { SEED_USERS } from '../../shared/seed/users';
+import { test } from '../../../shared/testing/harness';
+import { freshDb } from '../../test/db-helpers';
+import { AccountsRepository } from './accounts.repository';
+import { AccountsService } from './accounts.service';
+import { ActivityLogService } from '../activity/activity-log.service';
+import type { PrismaService } from '../database/prisma.service';
+import type { PrismaClient } from '../generated/prisma/client';
+import { SEED_USERS } from '../../../shared/accounts/seed';
 
 type Refusal = { status?: number; message?: string };
 

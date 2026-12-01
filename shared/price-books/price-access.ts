@@ -1,7 +1,7 @@
 import type { PriceIdPrefix } from './price-books';
 import { fail, ok, Result } from '../domain/result';
-import { hasPermission, isProductStaff, Role } from '../domain/roles';
-import type { UserAccount } from '../domain/user-accounts';
+import { hasPermission, isProductStaff, Role } from '../accounts/roles';
+import type { UserAccount } from '../accounts/user-accounts';
 
 /** The three Price ID types, in the order the screens list them. */
 export const PRICE_TYPES: readonly PriceIdPrefix[] = ['PS', 'PI', 'PL'];

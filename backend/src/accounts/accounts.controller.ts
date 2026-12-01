@@ -18,8 +18,8 @@ import type {
   SetActiveRequest,
   TransferAccountingHeadRequest,
   TransferProductHeadRequest,
-} from '../../../shared/api';
-import type { NewUserDraft, UserAccount } from '../../../shared/domain/user-accounts';
+} from '../../../shared/accounts/api';
+import type { NewUserDraft, UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
 import { AccountsService } from './accounts.service';
 

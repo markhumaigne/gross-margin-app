@@ -1,5 +1,5 @@
-import { test, expect, type Page } from './fixtures';
-import { ACCOUNTS, navigateInApp, signIn, signOut } from './helpers';
+import { test, expect, type Page } from '../fixtures';
+import { ACCOUNTS, navigateInApp, signIn, signOut } from '../helpers';
 
 /** Price IDs in the price book list, in order. */
 const listedIds = async (page: Page) =>

@@ -2,8 +2,8 @@ import type { ActivityAction, ActivityChange } from '../../../shared/domain/acti
 import { productIdKey } from '../../../shared/price-books/manual-products';
 import type { PriceBook } from '../../../shared/price-books/price-books';
 import type { PriceBookEntry } from '../../../shared/price-books/pricing';
-import { ROLE_LABELS } from '../../../shared/domain/roles';
-import { accountStatus, UserAccount } from '../../../shared/domain/user-accounts';
+import { ROLE_LABELS } from '../../../shared/accounts/roles';
+import { accountStatus, UserAccount } from '../../../shared/accounts/user-accounts';
 
 const PESO = new Intl.NumberFormat('en-PH', {
   style: 'currency',

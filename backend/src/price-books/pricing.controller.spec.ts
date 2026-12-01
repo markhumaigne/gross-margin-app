@@ -4,7 +4,7 @@ import request from 'supertest';
 import { test } from '../../../shared/testing/harness';
 import { authorize } from '../../test/helpers';
 import { createApplication } from '../create-app';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 
 const productHead: UserAccount = {
   id: 'u-3',

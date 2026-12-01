@@ -1,5 +1,5 @@
-import { test, expect } from './fixtures';
-import { ACCOUNTS, navigateInApp, signIn, signOut } from './helpers';
+import { test, expect } from '../fixtures';
+import { ACCOUNTS, navigateInApp, signIn, signOut } from '../helpers';
 
 test('Admin transfers the Accounting Head role; exactly one holder remains', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.admin);

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { test } from '../../shared/testing/harness';
-import { planUserWrites } from '../src/accounts/user-writes';
-import { SEED_USERS } from '../../shared/seed/users';
+import { test } from '../../../shared/testing/harness';
+import { planUserWrites } from './user-writes';
+import { SEED_USERS } from '../../../shared/accounts/seed';
 import {
   addUser,
   transferAccountingHead,
   transferProductHead,
   UserAccount,
-} from '../../shared/domain/user-accounts';
+} from '../../../shared/accounts/user-accounts';
 
 const accounts = (): UserAccount[] => SEED_USERS.map(({ password: _password, ...u }) => u);
 

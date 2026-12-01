@@ -1,17 +1,17 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { test } from '../../shared/testing/harness';
-import { freshDb } from './db-helpers';
+import { test } from '../../../shared/testing/harness';
+import { freshDb } from '../../test/db-helpers';
 import request from 'supertest';
-import { AccountsRepository } from '../src/accounts/accounts.repository';
-import { AccountsService } from '../src/accounts/accounts.service';
-import { createApplication } from '../src/create-app';
-import { ActivityLogService } from '../src/activity/activity-log.service';
-import { AuthService } from '../src/auth/auth.service';
-import { TokenService } from '../src/auth/token.service';
-import type { PrismaService } from '../src/database/prisma.service';
-import { SIGN_IN_MESSAGES } from '../../shared/domain/user-accounts';
+import { AccountsRepository } from '../accounts/accounts.repository';
+import { AccountsService } from '../accounts/accounts.service';
+import { createApplication } from '../create-app';
+import { ActivityLogService } from '../activity/activity-log.service';
+import { AuthService } from './auth.service';
+import { TokenService } from './token.service';
+import type { PrismaService } from '../database/prisma.service';
+import { SIGN_IN_MESSAGES } from '../../../shared/accounts/user-accounts';
 
 test('sign-in matches the exact username, not a pattern', async () => {
   const db = await freshDb();

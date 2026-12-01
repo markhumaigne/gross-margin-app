@@ -7,7 +7,7 @@ import {
   actionLabel,
   formatManilaTime,
 } from '../../../shared/domain/activity';
-import { roleLabel } from '../../../shared/domain/roles';
+import { roleLabel } from '../../../shared/accounts/roles';
 
 /** Text that a spreadsheet could read as a formula is kept as text (usernames are untrusted). */
 const safe = (value: string): string => (/^[\s]*[=+\-@\t\r']/.test(value) ? "'" + value : value);

@@ -13,8 +13,8 @@ import {
   activityVisibility,
   manilaDateRange,
 } from '../../../shared/domain/activity';
-import type { Role } from '../../../shared/domain/roles';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { Role } from '../../../shared/accounts/roles';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { escapeLike } from '../accounts/accounts.repository';
 import type { ActivityLog as ActivityRow, Prisma } from '../generated/prisma/client';
 import { Db, PrismaService } from '../database/prisma.service';

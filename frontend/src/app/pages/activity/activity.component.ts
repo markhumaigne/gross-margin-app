@@ -18,7 +18,7 @@ import {
   actionLabel,
   formatManilaTime,
 } from '../../../../../shared/domain/activity';
-import { activityScope, Role, ROLE_LABELS, roleLabel } from '../../../../../shared/domain/roles';
+import { activityScope, Role, ROLE_LABELS, roleLabel } from '../../../../../shared/accounts/roles';
 
 interface ActionGroup {
   group: string;

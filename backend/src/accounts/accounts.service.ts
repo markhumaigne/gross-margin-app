@@ -15,7 +15,7 @@ import {
   PriceAccess,
 } from '../../../shared/price-books/price-access';
 import type { Result } from '../../../shared/domain/result';
-import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/domain/roles';
+import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/accounts/roles';
 import {
   ACCOUNT_NOT_FOUND,
   addUser,
@@ -31,7 +31,7 @@ import {
   transferProductHead,
   UserAccount,
   visibleAccounts,
-} from '../../../shared/domain/user-accounts';
+} from '../../../shared/accounts/user-accounts';
 import { ActivityDraft, ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { ACCESS_FIELDS, accountLabel, describeAccountChanges } from '../activity/describe';
 import { BCRYPT_COST } from '../database/seed';

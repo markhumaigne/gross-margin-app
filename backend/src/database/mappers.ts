@@ -7,8 +7,8 @@ import type {
 } from '../generated/prisma/client';
 import type { ManualProduct } from '../../../shared/price-books/manual-products';
 import { PRICE_TYPES } from '../../../shared/price-books/price-access';
-import { isProductStaff, Role } from '../../../shared/domain/roles';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import { isProductStaff, Role } from '../../../shared/accounts/roles';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import type { PriceBook } from '../../../shared/price-books/price-books';
 import type { PriceBookEntry } from '../../../shared/price-books/pricing';
 

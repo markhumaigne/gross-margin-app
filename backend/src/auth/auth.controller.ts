@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
-import type { LoginRequest, LoginResponse } from '../../../shared/api';
-import type { UserAccount } from '../../../shared/domain/user-accounts';
+import type { LoginRequest, LoginResponse } from '../../../shared/accounts/api';
+import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { AuthService } from './auth.service';
 import { CurrentUser, Public } from './permissions';
