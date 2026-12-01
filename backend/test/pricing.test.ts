@@ -6,12 +6,14 @@ import { authorize } from './helpers';
 import { createApplication } from '../src/create-app';
 import type { UserAccount } from '../../shared/domain/user-accounts';
 
-const productTeam: UserAccount = {
+const productHead: UserAccount = {
   id: 'u-3',
   username: 'productteam',
-  displayName: 'Demo Product Lead',
-  role: 'product-team',
+  displayName: 'Demo Product Head',
+  role: 'product-head',
   active: true,
+  resignedAt: null,
+  access: null,
 };
 
 async function withApp(run: (app: Awaited<ReturnType<typeof createApplication>>) => Promise<void>) {
@@ -39,7 +41,7 @@ test('an import with a malformed Price ID is rejected before saving', () =>
   withApp(async (app) => {
     await request(app.getHttpServer())
       .post('/api/price-books/import')
-      .set('Authorization', authorize(app, productTeam))
+      .set('Authorization', authorize(app, productHead))
       .send({
         fileName: 'book.xlsx',
         book: {

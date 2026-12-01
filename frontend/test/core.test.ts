@@ -4,6 +4,7 @@ import { parseMoney, percentOf } from '../../shared/domain/money';
 import { isIsoDate, todayInManila } from '../../shared/domain/dates';
 import {
   hasPermission,
+  isProductStaff,
   homePath,
   pathPermission,
   ROLE_LABELS,
@@ -44,16 +45,35 @@ test('isIsoDate accepts only real YYYY-MM-DD dates', () => {
 });
 
 test('role permissions match the access matrix', () => {
-  assert.deepEqual([...ROLE_PERMISSIONS.admin].sort(), ['calculator', 'price-books', 'users']);
+  assert.deepEqual([...ROLE_PERMISSIONS.admin].sort(), [
+    'calculator',
+    'price-book-import',
+    'price-books',
+    'users',
+  ]);
   assert.deepEqual([...ROLE_PERMISSIONS['accounting-head']], ['calculator']);
-  assert.deepEqual([...ROLE_PERMISSIONS['product-team']], ['price-books']);
+  assert.deepEqual([...ROLE_PERMISSIONS['product-head']].sort(), [
+    'price-book-import',
+    'price-books',
+    'users',
+  ]);
+  assert.deepEqual([...ROLE_PERMISSIONS['product-manager']], ['price-books']);
+  assert.deepEqual([...ROLE_PERMISSIONS['product-assistant']], ['price-books']);
   assert.equal(hasPermission(null, 'calculator'), false);
   assert.deepEqual(ROLE_LABELS, {
     admin: 'Admin',
     'accounting-head': 'Accounting Head',
-    'product-team': 'Product Team',
+    'product-head': 'Product Head',
+    'product-manager': 'Product Manager',
+    'product-assistant': 'Product Assistant',
   });
   assert.equal(homePath('accounting-head'), '/calculator');
+  for (const role of ['product-head', 'product-manager', 'product-assistant'] as const)
+    assert.equal(homePath(role), '/price-books');
+  assert.deepEqual(
+    (Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).filter(isProductStaff),
+    ['product-manager', 'product-assistant'],
+  );
 });
 
 test('pathPermission maps URLs to the permission that guards them', () => {

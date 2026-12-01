@@ -1,13 +1,19 @@
+import { NO_ACCESS, PriceAccess } from './price-access';
 import { fail, ok, Result } from './result';
-import { Role } from './roles';
+import { AssignableRole, isProductStaff, Role } from './roles';
 
 /** A user account as the browser sees it: never carries a password or hash. */
 export interface UserAccount {
   id: string;
   username: string;
+  /** The name of the person who uses the account. */
   displayName: string;
   role: Role;
   active: boolean;
+  /** When the person resigned (ISO 8601); a resigned account is inactive for good. */
+  resignedAt: string | null;
+  /** Price book access of a Product Manager or Product Assistant; null for every other role. */
+  access: PriceAccess | null;
 }
 
 /** Fixed sign-in failure messages, shared by the API and its tests. */
@@ -64,6 +70,8 @@ export function addUser(users: readonly UserAccount[], draft: NewUserDraft): Res
       displayName: draft.displayName.trim(),
       role: draft.role,
       active: true,
+      resignedAt: null,
+      access: isProductStaff(draft.role) ? NO_ACCESS : null,
     },
   ]);
 }
@@ -91,7 +99,7 @@ export function transferAccountingHead(
   users: readonly UserAccount[],
   actorId: string,
   newHolderId: string,
-  previousHolderRole: Exclude<Role, 'accounting-head'>,
+  previousHolderRole: AssignableRole,
 ): Result<UserAccount[]> {
   const holder = users.find((u) => u.id === newHolderId);
   if (!holder) return fail(NOT_FOUND);

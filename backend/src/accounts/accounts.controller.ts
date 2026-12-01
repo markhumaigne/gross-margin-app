@@ -9,8 +9,14 @@ import type { NewUserDraft, UserAccount } from '../../../shared/domain/user-acco
 import { CurrentUser, RequirePermission } from '../auth/permissions';
 import { AccountsService } from './accounts.service';
 
-const role = z.enum(['admin', 'accounting-head', 'product-team']);
-const assignableRole = z.enum(['admin', 'product-team']);
+const role = z.enum([
+  'admin',
+  'accounting-head',
+  'product-head',
+  'product-manager',
+  'product-assistant',
+]);
+const assignableRole = z.enum(['admin', 'product-manager', 'product-assistant']);
 
 const draftSchema = z
   .object({

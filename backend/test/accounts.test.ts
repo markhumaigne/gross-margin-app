@@ -4,14 +4,7 @@ import { planUserWrites } from '../src/accounts/user-writes';
 import { SEED_USERS } from '../../shared/seed/users';
 import { addUser, transferAccountingHead, UserAccount } from '../../shared/domain/user-accounts';
 
-const accounts = (): UserAccount[] =>
-  SEED_USERS.map(({ id, username, displayName, role, active }) => ({
-    id,
-    username,
-    displayName,
-    role,
-    active,
-  }));
+const accounts = (): UserAccount[] => SEED_USERS.map(({ password: _password, ...u }) => u);
 
 function value<T>(result: { ok: true; value: T } | { ok: false; error: string }): T {
   assert.ok(result.ok);
@@ -20,10 +13,10 @@ function value<T>(result: { ok: true; value: T } | { ok: false; error: string })
 
 test('planUserWrites demotes the previous Accounting Head first', () => {
   const before = accounts();
-  const transferred = value(transferAccountingHead(before, 'u-1', 'u-3', 'product-team'));
+  const transferred = value(transferAccountingHead(before, 'u-1', 'u-4', 'product-manager'));
   const plan = planUserWrites(before, transferred);
-  assert.deepEqual(plan.demotions, [{ ...before[1], role: 'product-team' }]);
-  assert.deepEqual(plan.updates, [{ ...before[2], role: 'accounting-head' }]);
+  assert.deepEqual(plan.demotions, [{ ...before[1], role: 'product-manager' }]);
+  assert.deepEqual(plan.updates, [{ ...before[3], role: 'accounting-head' }]);
   assert.deepEqual(plan.inserts, []);
 
   const added = value(
@@ -31,7 +24,7 @@ test('planUserWrites demotes the previous Accounting Head first', () => {
       username: 'cashier',
       displayName: 'Cashier',
       password: 'Cashier123!',
-      role: 'product-team',
+      role: 'product-manager',
     }),
   );
   const addedPlan = planUserWrites(before, added);

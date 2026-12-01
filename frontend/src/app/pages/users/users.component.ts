@@ -22,7 +22,8 @@ export class UsersComponent {
   readonly roleLabels = ROLE_LABELS;
   readonly assignableRoles: { value: AssignableRole; label: string }[] = [
     { value: 'admin', label: ROLE_LABELS.admin },
-    { value: 'product-team', label: ROLE_LABELS['product-team'] },
+    { value: 'product-manager', label: ROLE_LABELS['product-manager'] },
+    { value: 'product-assistant', label: ROLE_LABELS['product-assistant'] },
   ];
   readonly candidates = computed(() =>
     this.users().filter(
@@ -36,13 +37,13 @@ export class UsersComponent {
 
   readonly transferForm = new FormGroup({
     newHolderId: new FormControl('', { nonNullable: true }),
-    previousRole: new FormControl<AssignableRole>('product-team', { nonNullable: true }),
+    previousRole: new FormControl<AssignableRole>('product-manager', { nonNullable: true }),
   });
   readonly addForm = new FormGroup({
     username: new FormControl('', { nonNullable: true }),
     displayName: new FormControl('', { nonNullable: true }),
     password: new FormControl('', { nonNullable: true }),
-    role: new FormControl<AssignableRole>('product-team', { nonNullable: true }),
+    role: new FormControl<AssignableRole>('product-manager', { nonNullable: true }),
   });
 
   constructor() {
@@ -60,7 +61,7 @@ export class UsersComponent {
       this.accounts.transferAccountingHead(newHolderId, previousRole),
     );
     if (result?.ok && next) {
-      this.transferForm.reset({ newHolderId: '', previousRole: 'product-team' });
+      this.transferForm.reset({ newHolderId: '', previousRole: 'product-manager' });
       this.showNotice(
         `${next.displayName} is now the Accounting Head.` +
           (previous ? ` ${previous.displayName} is now ${ROLE_LABELS[previousRole]}.` : ''),
@@ -85,7 +86,7 @@ export class UsersComponent {
     const draft = this.addForm.getRawValue();
     const result = await this.run(() => this.accounts.add(draft));
     if (result?.ok) {
-      this.addForm.reset({ username: '', displayName: '', password: '', role: 'product-team' });
+      this.addForm.reset({ username: '', displayName: '', password: '', role: 'product-manager' });
       this.showNotice(`Account ${draft.username.trim()} added.`);
     }
   }

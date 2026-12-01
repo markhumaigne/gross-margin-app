@@ -17,18 +17,31 @@ test('seed accounts match the development credentials', () => {
     [
       ['admin', 'Admin123!', 'admin'],
       ['accounting', 'Accounting123!', 'accounting-head'],
-      ['productteam', 'Product123!', 'product-team'],
+      ['productteam', 'Product123!', 'product-head'],
+      ['productmanager', 'ProductManager123!', 'product-manager'],
+      ['productassistant', 'ProductAssistant123!', 'product-assistant'],
     ],
   );
   assert.equal(heads(SEED_USERS), 1);
+  assert.deepEqual(
+    SEED_USERS.map((u) => [u.displayName, u.access]),
+    [
+      ['Demo Admin', null],
+      ['Demo Accountant', null],
+      ['Demo Product Head', null],
+      ['Demo Product Manager', { types: ['PL'], priceIds: [] }],
+      ['Demo Product Assistant', { types: [], priceIds: ['PL000013'] }],
+    ],
+  );
+  assert.ok(SEED_USERS.every((u) => u.resignedAt === null && u.active));
 });
 
 test('transferring Accounting Head keeps exactly one holder and reassigns the previous one', () => {
-  const next = expectOk(transferAccountingHead(SEED_USERS, 'u-1', 'u-3', 'product-team'));
-  assert.equal(next.find((u) => u.id === 'u-3')!.role, 'accounting-head');
-  assert.equal(next.find((u) => u.id === 'u-2')!.role, 'product-team');
+  const next = expectOk(transferAccountingHead(SEED_USERS, 'u-1', 'u-4', 'product-manager'));
+  assert.equal(next.find((u) => u.id === 'u-4')!.role, 'accounting-head');
+  assert.equal(next.find((u) => u.id === 'u-2')!.role, 'product-manager');
   assert.equal(heads(next), 1);
-  assert.equal(SEED_USERS[2].role, 'product-team');
+  assert.equal(SEED_USERS[3].role, 'product-manager');
 });
 
 test('Accounting Head cannot be duplicated or removed without a successor', () => {
@@ -37,7 +50,7 @@ test('Accounting Head cannot be duplicated or removed without a successor', () =
     /Transfer Accounting Head/,
   );
   assert.match(
-    expectFail(changeRole(SEED_USERS, 'u-1', 'u-2', 'product-team')),
+    expectFail(changeRole(SEED_USERS, 'u-1', 'u-2', 'product-manager')),
     /before changing this role/,
   );
   assert.match(
@@ -60,7 +73,7 @@ test('Accounting Head cannot be duplicated or removed without a successor', () =
 
 test('the last active Admin is protected', () => {
   assert.equal(
-    expectFail(changeRole(SEED_USERS, 'u-1', 'u-1', 'product-team')),
+    expectFail(changeRole(SEED_USERS, 'u-1', 'u-1', 'product-manager')),
     'You cannot remove your own Admin role.',
   );
   assert.equal(
@@ -68,7 +81,7 @@ test('the last active Admin is protected', () => {
     'You cannot deactivate your own account.',
   );
   assert.equal(
-    expectFail(transferAccountingHead(SEED_USERS, 'u-4', 'u-1', 'product-team')),
+    expectFail(transferAccountingHead(SEED_USERS, 'u-4', 'u-1', 'product-manager')),
     'At least one active Admin account is required.',
   );
   const two = expectOk(
@@ -80,8 +93,8 @@ test('the last active Admin is protected', () => {
     }),
   );
   assert.equal(
-    expectOk(changeRole(two, 'u-4', 'u-1', 'product-team')).find((u) => u.id === 'u-1')!.role,
-    'product-team',
+    expectOk(changeRole(two, 'u-6', 'u-1', 'product-manager')).find((u) => u.id === 'u-1')!.role,
+    'product-manager',
   );
 });
 
@@ -90,10 +103,10 @@ test('addUser validates username, display name and password', () => {
     username: 'pricing.lead',
     displayName: 'Pricing Lead',
     password: 'Password1',
-    role: 'product-team' as const,
+    role: 'product-manager' as const,
   };
   const added = expectOk(addUser(SEED_USERS, draft)).at(-1)!;
-  assert.deepEqual([added.id, added.active], ['u-4', true]);
+  assert.deepEqual([added.id, added.active], ['u-6', true]);
   assert.ok(!('password' in added));
   assert.equal(
     expectFail(addUser(SEED_USERS, { ...draft, username: 'ADMIN' })),
@@ -120,7 +133,7 @@ test('an Admin cannot transfer Accounting Head to themselves', () => {
     }),
   );
   assert.equal(
-    expectFail(transferAccountingHead(two, 'u-1', 'u-1', 'product-team')),
+    expectFail(transferAccountingHead(two, 'u-1', 'u-1', 'product-manager')),
     'You cannot remove your own Admin role.',
   );
   assert.equal(
@@ -128,8 +141,9 @@ test('an Admin cannot transfer Accounting Head to themselves', () => {
     'You cannot remove your own Admin role.',
   );
   assert.equal(
-    expectOk(transferAccountingHead(two, 'u-4', 'u-1', 'product-team')).find((u) => u.id === 'u-1')!
-      .role,
+    expectOk(transferAccountingHead(two, 'u-6', 'u-1', 'product-manager')).find(
+      (u) => u.id === 'u-1',
+    )!.role,
     'accounting-head',
   );
 });

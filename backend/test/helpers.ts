@@ -74,6 +74,8 @@ const ACCOUNTANT: UserAccount = {
   displayName: 'Demo Accountant',
   role: 'accounting-head',
   active: true,
+  resignedAt: null,
+  access: null,
 };
 
 /**

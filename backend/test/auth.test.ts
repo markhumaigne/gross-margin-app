@@ -17,13 +17,17 @@ const admin: UserAccount = {
   displayName: 'Demo Admin',
   role: 'admin',
   active: true,
+  resignedAt: null,
+  access: null,
 };
-const productTeam: UserAccount = {
+const productHead: UserAccount = {
   id: 'u-3',
   username: 'productteam',
-  displayName: 'Demo Product Lead',
-  role: 'product-team',
+  displayName: 'Demo Product Head',
+  role: 'product-head',
   active: true,
+  resignedAt: null,
+  access: null,
 };
 
 async function withApp(run: (app: Awaited<ReturnType<typeof createApplication>>) => Promise<void>) {
@@ -60,9 +64,9 @@ test('health is public', () =>
     assert.deepEqual(response.body, { status: 'ok' });
   }));
 
-test('Product Team cannot use the calculator API, and the refusal is logged', () =>
+test('the Product Head cannot use the calculator API, and the refusal is logged', () =>
   withApp(async (app) => {
-    const header = authorize(app, productTeam);
+    const header = authorize(app, productHead);
     const logged = captureActivity(app);
     const response = await request(app.getHttpServer())
       .get('/api/config/defaults?x=1')
@@ -79,8 +83,8 @@ test('Product Team cannot use the calculator API, and the refusal is logged', ()
     assert.deepEqual(logged[0].actor, {
       id: 'u-3',
       username: 'productteam',
-      name: 'Demo Product Lead',
-      role: 'product-team',
+      name: 'Demo Product Head',
+      role: 'product-head',
     });
     assert.deepEqual(logged[0].targets, ['GET /api/config/defaults']);
   }));

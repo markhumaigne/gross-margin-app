@@ -23,7 +23,7 @@ test('sign-in matches the exact username, not a pattern', async () => {
           username,
           displayName: username,
           passwordHash: await bcrypt.hash(password, 4),
-          role: 'product-team',
+          role: 'product-manager',
         },
       });
     const auth = new AuthService(

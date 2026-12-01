@@ -156,7 +156,7 @@ export function describeImport(before: PriceBook | undefined, after: PriceBook):
   return describeBookEdit(before, after).flatMap((e) => e.changes);
 }
 
-/** "productteam (Demo Product Lead)" */
+/** "productteam (Demo Product Head)" */
 export const accountLabel = (user: Pick<UserAccount, 'username' | 'displayName'>): string =>
   `${user.username} (${user.displayName})`;
 
