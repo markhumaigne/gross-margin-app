@@ -19,7 +19,7 @@ import {
   BRANCH_DATE_SUMMARY_SHEET,
   Sale,
 } from '../../shared/models';
-import { sale, part, upload, workbook, reportFixture, authorize } from './helpers';
+import { sale, part, upload, workbook, reportFixture, authorize, captureActivity } from './helpers';
 const config = new ConfigService(),
   excel = new ExcelService(),
   calc = new CalculationService(),
@@ -2649,6 +2649,7 @@ test('One-file HTTP workflow previews, calculates, downloads and imports its con
   const app = await createApplication(true);
   await app.init();
   const auth = authorize(app);
+  const logged = captureActivity(app);
   try {
     const server = app.getHttpServer(),
       buf = reportFixture();
@@ -2721,6 +2722,35 @@ test('One-file HTTP workflow previews, calculates, downloads and imports its con
         }),
       )
       .expect(400);
+    // Each step is logged with its file name, row count and totals, and refusals as refused.
+    assert.deepEqual(
+      logged.map((e) => [e.action, e.result ?? 'succeeded']),
+      [
+        ['calculator.file-uploaded', 'succeeded'],
+        ['calculator.calculated', 'succeeded'],
+        ['calculator.report-downloaded', 'succeeded'],
+        ['calculator.config-imported', 'succeeded'],
+        ['calculator.report-downloaded', 'refused'],
+        ['calculator.calculated', 'refused'],
+      ],
+    );
+    assert.deepEqual(logged[0].targets, ['sales.xlsx']);
+    assert.equal(logged[0].details?.['rows'], 2);
+    assert.equal(logged[1].details?.['rows'], 2);
+    assert.equal(logged[1].details?.['fileName'], 'sales.xlsx');
+    assert.match(String(logged[1].details?.['grossMargin']), /^₱/);
+    assert.match(logged[2].targets[0], /^Sales_Bank_Rate_Deductions_\d{8}_\d{6}\.xlsx$/);
+    assert.deepEqual(logged[2].targets.slice(1), ['sales.xlsx']);
+    assert.equal(logged[3].targets[0], 'report.xlsx');
+    assert.equal(
+      logged[4].reason,
+      'Calculation has changed or the server restarted. Calculate again before downloading.',
+    );
+    assert.equal(logged[5].reason, 'Select an Excel workbook first.');
+    // The sales rows themselves never reach the log: no product, invoice or payment text.
+    const text = JSON.stringify(logged);
+    for (const value of ['Laptop', 'Mouse', 'BDO 3 MOS', 'Cash'])
+      assert.ok(!text.includes(value), value + ' must not be logged');
   } finally {
     await app.close();
   }

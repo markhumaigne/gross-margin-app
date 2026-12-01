@@ -29,6 +29,36 @@ const PERMISSION_SEGMENTS: Record<string, Permission> = {
   users: 'users',
 };
 
+/**
+ * Whose activity log entries each role may see: every account's (`all`), their own plus their
+ * team's (`team`, see TEAM_ROLES), or only their own (`own`). The API enforces this.
+ */
+export type ActivityScope = 'all' | 'team' | 'own';
+
+const ACTIVITY_SCOPES: Record<Role, ActivityScope> = {
+  admin: 'all',
+  'accounting-head': 'all',
+  'product-team': 'own',
+};
+
+/**
+ * The roles a `team` viewer manages, whose entries they see besides their own. No current role
+ * has a team; the Product Head (issue #3) will see its Product Managers and Product Assistants.
+ */
+const TEAM_ROLES: Record<Role, readonly Role[]> = {
+  admin: [],
+  'accounting-head': [],
+  'product-team': [],
+};
+
+export function activityScope(role: Role): ActivityScope {
+  return ACTIVITY_SCOPES[role];
+}
+
+export function teamRoles(role: Role): readonly Role[] {
+  return TEAM_ROLES[role];
+}
+
 export function hasPermission(role: Role | null | undefined, permission: Permission): boolean {
   return !!role && ROLE_PERMISSIONS[role].includes(permission);
 }

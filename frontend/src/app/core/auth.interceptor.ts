@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
-import { AuthService } from './auth.service';
+import { AuthService, LOGOUT_URL } from './auth.service';
 
 const LOGIN_URL = '/api/auth/login';
 
@@ -16,10 +16,13 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     : request;
   return next(authorized).pipe(
     catchError((error: unknown) => {
+      const path = request.url.split('?')[0];
       if (
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
-        !request.url.split('?')[0].endsWith(LOGIN_URL)
+        !path.endsWith(LOGIN_URL) &&
+        // Sign-out has already ended the session and navigates on its own.
+        !path.endsWith(LOGOUT_URL)
       ) {
         auth.logout();
         void router

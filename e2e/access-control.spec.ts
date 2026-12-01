@@ -26,7 +26,12 @@ test('Admin sees every module', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Bank rate deduction calculator', exact: true }),
   ).toBeVisible();
-  expect(await navLinks(page)).toEqual(['Bank rate calculator', 'Price books', 'User accounts']);
+  expect(await navLinks(page)).toEqual([
+    'Bank rate calculator',
+    'Price books',
+    'User accounts',
+    'Activity log',
+  ]);
   for (const [url, heading] of [
     ['/price-books', 'Price books'],
     ['/users', 'User accounts'],
@@ -46,7 +51,7 @@ test('calculator step links stay in the signed-in session', async ({ page }) => 
 test('Accounting Head cannot open Price Books or accounts', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.accounting);
   await expect(page).toHaveURL(/\/calculator$/);
-  expect(await navLinks(page)).toEqual(['Bank rate calculator']);
+  expect(await navLinks(page)).toEqual(['Bank rate calculator', 'Activity log']);
   await navigateInApp(page, '/sales-report');
   await expect(page).toHaveURL(/\/calculator$/);
   for (const url of ['/price-books', '/users']) {
@@ -61,7 +66,7 @@ test('Accounting Head cannot open Price Books or accounts', async ({ page }) => 
 test('Product Team cannot open accounting reports or accounts', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.product);
   await expect(page).toHaveURL(/\/price-books$/);
-  expect(await navLinks(page)).toEqual(['Price books']);
+  expect(await navLinks(page)).toEqual(['Price books', 'Activity log']);
   for (const url of ['/calculator', '/sales-report', '/users']) {
     await navigateInApp(page, url);
     await expect(page).toHaveURL(/\/forbidden$/);

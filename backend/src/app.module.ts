@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ActivityCleanupService } from './activity/activity-cleanup.service';
+import { ActivityController } from './activity/activity.controller';
+import { ActivityLogService } from './activity/activity-log.service';
 import { AccountsController } from './accounts/accounts.controller';
 import { AccountsRepository } from './accounts/accounts.repository';
 import { AccountsService } from './accounts/accounts.service';
@@ -23,6 +26,7 @@ import { HealthController } from './health.controller';
     AuthController,
     AccountsController,
     PricingController,
+    ActivityController,
     HealthController,
   ],
   providers: [
@@ -37,6 +41,8 @@ import { HealthController } from './health.controller';
     PricingRepository,
     PricingService,
     AuthService,
+    ActivityLogService,
+    ActivityCleanupService,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

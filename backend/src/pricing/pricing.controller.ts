@@ -85,7 +85,7 @@ export class PricingController {
   }
 
   @Delete('price-books/:id')
-  remove(@Param('id') id: string): Promise<PricingSnapshot> {
-    return this.pricing.remove(id);
+  remove(@CurrentUser() actor: UserAccount, @Param('id') id: string): Promise<PricingSnapshot> {
+    return this.pricing.remove(actor, id);
   }
 }

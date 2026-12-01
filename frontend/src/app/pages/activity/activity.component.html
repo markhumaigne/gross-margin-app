@@ -1,0 +1,269 @@
+<header class="page-heading">
+  <div class="page-title">
+    <h1>Activity log</h1>
+    <p>
+      Who did what, which records it affected, what changed and when. {{ scopeNote() }} Times are
+      Philippine time.
+    </p>
+  </div>
+  <div class="heading-actions">
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="exporting() || loading()"
+      (click)="export()"
+    >
+      {{ exporting() ? 'Exporting…' : 'Export to Excel' }}
+    </button>
+  </div>
+</header>
+<p class="subtle import-hint">
+  Entries can't be edited or deleted, and are kept for {{ retentionDays() }} days. To keep a record
+  for longer, export it to Excel before it expires.
+</p>
+@if (error()) {
+  <div class="page-alert error-message" role="alert">
+    {{ error()
+    }}<button class="delete-button" aria-label="Dismiss error" (click)="error.set('')">×</button>
+  </div>
+}
+@if (notice()) {
+  <div class="notice" role="status">{{ notice() }}</div>
+}
+
+<section class="section-card">
+  <form
+    class="form-grid panel-body activity-filters"
+    aria-label="Filter activity"
+    [formGroup]="filterForm"
+    (ngSubmit)="applyFilters()"
+  >
+    @if (scope() !== 'own') {
+      <label
+        >Person
+        <select formControlName="person">
+          <option value="">Everyone</option>
+          @for (person of people(); track person.username) {
+            <option [value]="person.username">
+              {{ person.name ? person.name + ' (' + person.username + ')' : person.username }}
+            </option>
+          }
+        </select></label
+      >
+      <label
+        >Role
+        <select formControlName="role">
+          <option value="">All roles</option>
+          @for (role of roles; track role.value) {
+            <option [value]="role.value">{{ role.label }}</option>
+          }
+        </select></label
+      >
+    }
+    <label
+      >Action
+      <select formControlName="action">
+        <option value="">All actions</option>
+        @for (group of actionGroups; track group.group) {
+          <optgroup [label]="group.group">
+            @for (action of group.actions; track action.value) {
+              <option [value]="action.value">{{ action.label }}</option>
+            }
+          </optgroup>
+        }
+      </select></label
+    >
+    <label
+      >Record
+      <input
+        formControlName="record"
+        autocomplete="off"
+        placeholder="Price ID, username or file name"
+    /></label>
+    <label>From <input type="date" formControlName="from" /></label>
+    <label>To <input type="date" formControlName="to" /></label>
+    <label
+      >Result
+      <select formControlName="result">
+        <option value="">Any result</option>
+        <option value="succeeded">Succeeded</option>
+        <option value="refused">Refused</option>
+      </select></label
+    >
+    <div class="form-actions">
+      <button mat-flat-button type="submit" [disabled]="loading()">Apply filters</button>
+      <button mat-button type="button" [disabled]="loading()" (click)="clearFilters()">
+        Clear
+      </button>
+    </div>
+  </form>
+  <div class="table-scroll">
+    <table aria-label="Activity log" class="activity-table">
+      <thead>
+        <tr>
+          <th scope="col">Date and time</th>
+          <th scope="col">Person</th>
+          <th scope="col">Role</th>
+          <th scope="col">Action</th>
+          <th scope="col">Record</th>
+          <th scope="col">Result</th>
+          <th scope="col"><span class="sr-only">Details</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (entry of entries(); track entry.id) {
+          <tr
+            class="clickable-row"
+            tabindex="0"
+            title="Open this entry"
+            [attr.data-entry]="entry.id"
+            (click)="open(entry)"
+            (keydown.enter)="open(entry)"
+          >
+            <td class="nowrap">{{ time(entry.occurredAt) }}</td>
+            <td>
+              <strong>{{ personLabel(entry) }}</strong>
+              <small class="updated-by">{{ entry.actorUsername }}</small>
+            </td>
+            <td class="nowrap">{{ entry.actorRole ? roleLabels[entry.actorRole] : '—' }}</td>
+            <td>{{ actionLabel(entry.action) }}</td>
+            <td class="activity-record">{{ entry.summary }}</td>
+            <td>
+              <span class="status-pill" [class.warning]="entry.result === 'refused'">{{
+                resultLabels[entry.result]
+              }}</span>
+            </td>
+            <td class="row-actions">
+              <button
+                mat-button
+                type="button"
+                [attr.aria-label]="'Open entry ' + entry.id"
+                (click)="$event.stopPropagation(); open(entry)"
+              >
+                Open
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="7" class="empty-table">
+              {{ loading() ? 'Loading activity…' : 'No activity matches these filters.' }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination">
+    <span
+      >{{ firstShown() | number }}–{{ lastShown() | number }} of {{ total() | number }} entries,
+      newest first</span
+    >
+    <div>
+      <button mat-button [disabled]="page() <= 1 || loading()" (click)="goTo(page() - 1)">
+        Previous</button
+      ><span>{{ page() }} / {{ pages() }}</span
+      ><button mat-button [disabled]="page() >= pages() || loading()" (click)="goTo(page() + 1)">
+        Next
+      </button>
+    </div>
+  </div>
+</section>
+
+@if (selected(); as entry) {
+  <div class="modal-backdrop" (click)="close()"></div>
+  <div
+    class="modal-panel activity-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="activity-entry-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
+    <div class="modal-header">
+      <div>
+        <h2 id="activity-entry-title">{{ actionLabel(entry.action) }}</h2>
+        <p>{{ time(entry.occurredAt) }} (Philippine time) · {{ entry.occurredAt }} UTC</p>
+      </div>
+      <button type="button" class="delete-button" aria-label="Close" (click)="close()">×</button>
+    </div>
+    <div class="activity-dialog-body">
+      <dl class="activity-facts">
+        <div>
+          <dt>Person</dt>
+          <dd>{{ personLabel(entry) }} ({{ entry.actorUsername }})</dd>
+        </div>
+        <div>
+          <dt>Role at the time</dt>
+          <dd>{{ entry.actorRole ? roleLabels[entry.actorRole] : '—' }}</dd>
+        </div>
+        <div>
+          <dt>Result</dt>
+          <dd>
+            <span class="status-pill" [class.warning]="entry.result === 'refused'">{{
+              resultLabels[entry.result]
+            }}</span>
+          </dd>
+        </div>
+        @if (entry.reason) {
+          <div>
+            <dt>Reason</dt>
+            <dd>{{ entry.reason }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Records</dt>
+          <dd>{{ entry.targets.length ? entry.targets.join(', ') : '—' }}</dd>
+        </div>
+        <div>
+          <dt>Summary</dt>
+          <dd>{{ entry.summary }}</dd>
+        </div>
+        @for (row of detailRows(entry); track row.key) {
+          <div>
+            <dt>{{ row.key }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+        }
+      </dl>
+      <h3 class="activity-changes-title">What changed</h3>
+      @if (entry.changes.length) {
+        <div class="table-scroll">
+          <table aria-label="Changes" class="activity-changes">
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Item</th>
+                <th scope="col">Before</th>
+                <th scope="col">After</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (change of entry.changes; track $index) {
+                <tr>
+                  <td>{{ change.field }}</td>
+                  <td class="nowrap">{{ change.item ?? '—' }}</td>
+                  <td [class.muted-cell]="change.before === null">
+                    {{ change.before ?? '(none)' }}
+                  </td>
+                  <td [class.muted-cell]="change.after === null">{{ change.after ?? '(none)' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (omitted(entry)) {
+          <p class="subtle">…and {{ omitted(entry) | number }} more changes not shown.</p>
+        }
+      } @else {
+        <p class="subtle">No before and after values for this action.</p>
+      }
+    </div>
+    <div class="modal-footer">
+      <span>Log entries can't be edited or deleted.</span>
+      <div class="form-actions">
+        <button mat-flat-button type="button" (click)="close()">Close</button>
+      </div>
+    </div>
+  </div>
+}

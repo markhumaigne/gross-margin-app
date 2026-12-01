@@ -5,6 +5,7 @@ import { LoginComponent } from './pages/login/login.component';
 import { ForbiddenComponent } from './pages/forbidden/forbidden.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { UsersComponent } from './pages/users/users.component';
+import { ActivityComponent } from './pages/activity/activity.component';
 import { PriceBookListComponent } from './pages/price-books/price-book-list.component';
 import { PriceBookEditorComponent } from './pages/price-books/price-book-editor.component';
 
@@ -58,6 +59,13 @@ export const routes: Routes = [
         component: UsersComponent,
         data: { permission: 'users', label: 'User accounts' },
         title: 'Ledger | User Accounts',
+      },
+      {
+        // Every signed-in user: the API decides whose entries each role sees.
+        path: 'activity',
+        component: ActivityComponent,
+        data: { label: 'Activity log' },
+        title: 'Ledger | Activity Log',
       },
       {
         path: 'forbidden',

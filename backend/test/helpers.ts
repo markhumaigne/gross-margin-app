@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import type { UserAccount } from '../../shared/domain/user-accounts';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
+import { ActivityDraft, ActivityLogService } from '../src/activity/activity-log.service';
 import { TokenService } from '../src/auth/token.service';
 import { Sale, PaymentPart } from '../../shared/models';
 export function sale(values: Partial<Sale> = {}): Sale {
@@ -81,6 +82,19 @@ const ACCOUNTANT: UserAccount = {
  */
 export function authorize(app: INestApplication, account: UserAccount = ACCOUNTANT): string {
   process.env['AUTH_SECRET'] ||= 'test-secret-test-secret-test-secret-123';
+  captureActivity(app);
   app.get(AccountsRepository).findById = async () => account;
   return 'Bearer ' + app.get(TokenService).sign(account.id);
+}
+
+/**
+ * For an app without a database: activity log entries are collected in the returned list instead
+ * of being inserted. Calling it again starts a new list.
+ */
+export function captureActivity(app: INestApplication): ActivityDraft[] {
+  const recorded: ActivityDraft[] = [];
+  app.get(ActivityLogService).record = async (drafts) => {
+    recorded.push(...(Array.isArray(drafts) ? drafts : [drafts]));
+  };
+  return recorded;
 }

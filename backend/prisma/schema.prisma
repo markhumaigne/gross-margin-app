@@ -1,5 +1,6 @@
-// Only user accounts and price books are stored here.
-// Sales Reports, calculation results and generated workbooks are never stored.
+// Only user accounts, price books and the activity log are stored here.
+// Sales Reports, calculation results and generated workbooks are never stored; the activity log
+// keeps file names and totals only.
 
 generator client {
   provider            = "prisma-client"
@@ -73,4 +74,45 @@ model PriceBookEntry {
 
   @@id([priceBookId, position])
   @@map("price_book_entries")
+}
+
+/// Append-only audit trail of every account's actions (issue #4). The migration's trigger refuses
+/// every UPDATE and TRUNCATE, and refuses a DELETE unless the entry is older than
+/// activity_log_settings.retention_days. There is no foreign key to users: the actor's username,
+/// name and role are copied as they were at the time, so later account changes never rewrite them.
+model ActivityLog {
+  id            BigInt   @id @default(autoincrement())
+  /// Set by the database clock (transaction start, UTC); dbgenerated, so Prisma never sends it.
+  occurredAt    DateTime @default(dbgenerated("transaction_timestamp()")) @map("occurred_at") @db.Timestamptz(3)
+  /// Null for a failed sign-in whose username matches no account.
+  actorId       String?  @map("actor_id")
+  actorUsername String   @map("actor_username")
+  actorName     String   @map("actor_name")
+  actorRole     String?  @map("actor_role")
+  action        String
+  /// Price IDs, usernames or file names the action affected.
+  targets       String[]
+  summary       String
+  /// 'succeeded' | 'refused' (CHECK in the migration).
+  result        String
+  reason        String?
+  /// [{ field, item?, before, after }]
+  changes       Json     @default("[]")
+  /// File names, row counts, totals and other context; never sales rows.
+  details       Json     @default("{}")
+
+  @@index([occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([actorId, occurredAt(sort: Desc)])
+  @@index([action, occurredAt(sort: Desc)])
+  @@index([targets], type: Gin)
+  @@map("activity_log")
+}
+
+/// One row (id = 1). retention_days is how long activity log entries are kept before the cleanup
+/// job deletes them; change it with SQL (see README).
+model ActivityLogSettings {
+  id            Int @id @default(1) @db.SmallInt
+  retentionDays Int @default(60) @map("retention_days")
+
+  @@map("activity_log_settings")
 }

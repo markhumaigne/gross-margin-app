@@ -1,0 +1,82 @@
+import { BadRequestException, Controller, Get, Param, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import {
+  ActivityEntry,
+  ActivityFilter,
+  ActivityPage,
+  ActivityPerson,
+  validateActivityFilter,
+} from '../../../shared/domain/activity';
+import { manilaFileStamp } from '../../../shared/domain/dates';
+import type { UserAccount } from '../../../shared/domain/user-accounts';
+import { CurrentUser } from '../auth/permissions';
+import { activityWorkbook, describeFilter } from './activity-export';
+import { ActivityLogService, actorOf } from './activity-log.service';
+
+function parseFilter(query: Record<string, unknown>): ActivityFilter {
+  const filter = validateActivityFilter(query);
+  if (typeof filter === 'string') throw new BadRequestException(filter);
+  return filter;
+}
+
+function parsePage(value: unknown): number {
+  if (value === undefined || value === '') return 1;
+  const page = Number(value);
+  if (!Number.isInteger(page) || page < 1 || page > 100_000)
+    throw new BadRequestException('The page number is not valid.');
+  return page;
+}
+
+/**
+ * Every signed-in user may read the activity log; what each one sees is limited by role in
+ * ActivityLogService. There is no route that writes, edits or deletes entries.
+ */
+@Controller('api/activity')
+export class ActivityController {
+  constructor(private readonly activity: ActivityLogService) {}
+
+  @Get()
+  list(
+    @CurrentUser() viewer: UserAccount,
+    @Query() query: Record<string, unknown>,
+  ): Promise<ActivityPage> {
+    return this.activity.list(viewer, parseFilter(query), parsePage(query['page']));
+  }
+
+  @Get('people')
+  people(@CurrentUser() viewer: UserAccount): Promise<ActivityPerson[]> {
+    return this.activity.people(viewer);
+  }
+
+  @Get('export')
+  async export(
+    @CurrentUser() viewer: UserAccount,
+    @Query() query: Record<string, unknown>,
+    @Res() response: Response,
+  ): Promise<void> {
+    const filter = parseFilter(query);
+    const now = new Date();
+    const entries = await this.activity.entriesForExport(viewer, filter);
+    const buffer = await activityWorkbook(entries, filter, viewer.displayName, now);
+    const fileName = `Activity_Log_${manilaFileStamp(now)}.xlsx`;
+    await this.activity.record({
+      actor: actorOf(viewer),
+      action: 'activity.exported',
+      targets: [fileName],
+      summary: `${fileName} · ${entries.length} entries`,
+      details: { fileName, rows: entries.length, filters: describeFilter(filter) },
+    });
+    response.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    response.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    response.setHeader('Cache-Control', 'no-store');
+    response.send(buffer);
+  }
+
+  @Get(':id')
+  find(@CurrentUser() viewer: UserAccount, @Param('id') id: string): Promise<ActivityEntry> {
+    return this.activity.find(viewer, id);
+  }
+}

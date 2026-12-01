@@ -1,0 +1,228 @@
+import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import { A11yModule } from '@angular/cdk/a11y';
+import { DecimalPipe } from '@angular/common';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { ActivityLogService } from '../../core/activity-log.service';
+import { AuthService } from '../../core/auth.service';
+import {
+  ACTIVITY_ACTIONS,
+  ACTIVITY_RESULT_LABELS,
+  ActivityAction,
+  ActivityEntry,
+  ActivityFilter,
+  ActivityPerson,
+  ActivityResult,
+  ActivitySummary,
+  actionLabel,
+  formatManilaTime,
+} from '../../../../../shared/domain/activity';
+import { activityScope, Role, ROLE_LABELS } from '../../../../../shared/domain/roles';
+
+interface ActionGroup {
+  group: string;
+  actions: { value: ActivityAction; label: string }[];
+}
+
+/** The action filter's options, in catalog order, grouped as on the server. */
+const ACTION_GROUPS: ActionGroup[] = Object.entries(ACTIVITY_ACTIONS).reduce<ActionGroup[]>(
+  (groups, [value, { label, group }]) => {
+    let current = groups.find((g) => g.group === group);
+    if (!current) groups.push((current = { group, actions: [] }));
+    current.actions.push({ value: value as ActivityAction, label });
+    return groups;
+  },
+  [],
+);
+
+const SCOPE_NOTES = {
+  all: "You see every account's activity.",
+  team: 'You see your own activity and your team’s.',
+  own: 'You see your own activity.',
+} as const;
+
+const blankFilter = () => ({
+  person: '',
+  role: '' as Role | '',
+  action: '' as ActivityAction | '',
+  record: '',
+  from: '',
+  to: '',
+  result: '' as ActivityResult | '',
+});
+
+@Component({
+  selector: 'app-activity',
+  standalone: true,
+  imports: [ReactiveFormsModule, MatButtonModule, DecimalPipe, A11yModule],
+  templateUrl: './activity.component.html',
+})
+export class ActivityComponent {
+  private readonly log = inject(ActivityLogService);
+  private readonly auth = inject(AuthService);
+
+  readonly roleLabels = ROLE_LABELS;
+  readonly roles = Object.entries(ROLE_LABELS).map(([value, label]) => ({
+    value: value as Role,
+    label,
+  }));
+  readonly actionGroups = ACTION_GROUPS;
+  readonly resultLabels = ACTIVITY_RESULT_LABELS;
+  readonly actionLabel = actionLabel;
+  readonly time = formatManilaTime;
+
+  readonly scope = computed(() => {
+    const role = this.auth.role();
+    return role ? activityScope(role) : 'own';
+  });
+  readonly scopeNote = computed(() => SCOPE_NOTES[this.scope()]);
+
+  readonly entries = signal<ActivitySummary[]>([]);
+  readonly total = signal(0);
+  readonly page = signal(1);
+  readonly pageSize = signal(50);
+  readonly retentionDays = signal(60);
+  readonly people = signal<ActivityPerson[]>([]);
+  readonly loading = signal(false);
+  readonly exporting = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly selected = signal<ActivityEntry | null>(null);
+  readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
+  readonly firstShown = computed(() =>
+    this.total() ? (this.page() - 1) * this.pageSize() + 1 : 0,
+  );
+  readonly lastShown = computed(() => Math.min(this.total(), this.page() * this.pageSize()));
+
+  readonly filterForm = new FormGroup({
+    person: new FormControl('', { nonNullable: true }),
+    role: new FormControl<Role | ''>('', { nonNullable: true }),
+    action: new FormControl<ActivityAction | ''>('', { nonNullable: true }),
+    record: new FormControl('', { nonNullable: true }),
+    from: new FormControl('', { nonNullable: true }),
+    to: new FormControl('', { nonNullable: true }),
+    result: new FormControl<ActivityResult | ''>('', { nonNullable: true }),
+  });
+  /** The filter of the list on screen; the export uses the same one. */
+  private applied: ActivityFilter = {};
+
+  constructor() {
+    void this.load(1);
+    void this.log.people().then((result) => {
+      if (result.ok) this.people.set(result.value);
+    });
+  }
+
+  applyFilters() {
+    const raw = this.filterForm.getRawValue();
+    const filter: ActivityFilter = {};
+    for (const [key, value] of Object.entries(raw))
+      if (value) (filter as Record<string, string>)[key] = value;
+    this.applied = filter;
+    void this.load(1);
+  }
+
+  clearFilters() {
+    this.filterForm.reset(blankFilter());
+    this.applied = {};
+    void this.load(1);
+  }
+
+  goTo(page: number) {
+    if (page < 1 || page > this.pages() || this.loading()) return;
+    void this.load(page);
+  }
+
+  async open(entry: ActivitySummary) {
+    const result = await this.log.entry(entry.id);
+    if (!result.ok) return this.error.set(result.error);
+    this.selected.set(result.value);
+  }
+
+  @HostListener('document:keydown.escape')
+  close() {
+    this.selected.set(null);
+  }
+
+  async export() {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    this.notice.set('');
+    try {
+      const result = await this.log.export(this.applied);
+      if (!result.ok) this.error.set(result.error);
+      else {
+        this.error.set('');
+        this.notice.set('Exported the filtered activity log to Excel.');
+        // The export is itself logged; show it.
+        void this.load(this.page());
+      }
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
+  personLabel(entry: Pick<ActivitySummary, 'actorName' | 'actorUsername' | 'actorId'>): string {
+    return entry.actorName || (entry.actorId ? entry.actorUsername : 'No matching account');
+  }
+
+  detailRows(entry: ActivityEntry): { key: string; value: string }[] {
+    return Object.entries(entry.details)
+      .filter(([key]) => key !== 'changesOmitted')
+      .map(([key, value]) => ({ key: detailLabel(key), value: String(value ?? '—') }));
+  }
+
+  omitted(entry: ActivityEntry): number {
+    return Number(entry.details['changesOmitted'] ?? 0);
+  }
+
+  private async load(page: number) {
+    this.loading.set(true);
+    try {
+      const result = await this.log.list(this.applied, page);
+      if (!result.ok) return this.error.set(result.error);
+      this.error.set('');
+      this.entries.set(result.value.entries);
+      this.total.set(result.value.total);
+      this.page.set(result.value.page);
+      this.pageSize.set(result.value.pageSize);
+      this.retentionDays.set(result.value.retentionDays);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+}
+
+const DETAIL_LABELS: Record<string, string> = {
+  fileName: 'File name',
+  rows: 'Rows',
+  sheets: 'Worksheets',
+  sheet: 'Worksheet',
+  headerRow: 'Header row',
+  sales: 'Total sales',
+  charges: 'Bank charges',
+  subsidies: 'Subsidies',
+  grossMargin: 'Gross margin',
+  processedItems: 'Processed items',
+  reviewCount: 'Needs review',
+  salesFile: 'Sales file',
+  products: 'Products',
+  created: 'New price book',
+  added: 'Products added',
+  removed: 'Products removed',
+  pricesChanged: 'Prices changed',
+  supportKept: 'Support kept',
+  skippedRows: 'Rows skipped',
+  paymentMethods: 'Payment methods',
+  banks: 'Banks',
+  branches: 'Branches',
+  aliases: 'Aliases',
+  patterns: 'Patterns',
+  route: 'Request',
+  needed: 'Permission needed',
+  filters: 'Filters',
+};
+
+function detailLabel(key: string): string {
+  return DETAIL_LABELS[key] ?? key;
+}

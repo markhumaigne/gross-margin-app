@@ -4,6 +4,7 @@ import { test } from './harness';
 import { freshDb } from './db-helpers';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import { AccountsService } from '../src/accounts/accounts.service';
+import { ActivityLogService } from '../src/activity/activity-log.service';
 import { AuthService } from '../src/auth/auth.service';
 import { TokenService } from '../src/auth/token.service';
 import type { PrismaService } from '../src/database/prisma.service';
@@ -12,7 +13,8 @@ import { SEED_USERS } from '../../shared/seed/users';
 const service = (db: unknown) => {
   const prisma = db as PrismaService;
   const repository = new AccountsRepository(prisma);
-  return { accounts: new AccountsService(prisma, repository), repository };
+  const activity = new ActivityLogService(prisma);
+  return { accounts: new AccountsService(prisma, repository, activity), repository, activity };
 };
 
 const seedAccounts = () =>
@@ -49,7 +51,11 @@ test('an added account signs in and only its hash is stored', async () => {
       password: 'Cashier123!',
       role: 'product-team',
     });
-    const auth = new AuthService(repository, new TokenService());
+    const auth = new AuthService(
+      repository,
+      new TokenService(),
+      new ActivityLogService(db as unknown as PrismaService),
+    );
     assert.equal((await auth.signIn('cashier', 'Cashier123!')).user.username, 'cashier');
     const row = await db.user.findFirstOrThrow({ where: { username: 'cashier' } });
     assert.notEqual(row.passwordHash, 'Cashier123!');
