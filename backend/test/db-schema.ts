@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { Client } from 'pg';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { freshDb } from './db-helpers';
 import { dateValue, isoDate } from '../src/database/mappers';
 import { seedIfEmpty } from '../src/database/seed';

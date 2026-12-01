@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { parseMoney, percentOf } from '../../shared/domain/money';
 import { isIsoDate, todayInManila } from '../../shared/domain/dates';
 import {

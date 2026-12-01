@@ -10,7 +10,7 @@ import type {
   TransferAccountingHeadRequest,
   TransferProductHeadRequest,
 } from '../../../../shared/api';
-import type { PriceAccess } from '../../../../shared/domain/price-access';
+import type { PriceAccess } from '../../../../shared/price-books/price-access';
 import { Result } from '../../../../shared/domain/result';
 import { AssignableRole, Role } from '../../../../shared/domain/roles';
 import {

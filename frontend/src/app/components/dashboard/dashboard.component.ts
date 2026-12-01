@@ -8,9 +8,9 @@ import { ConfigurationComponent } from '../configuration/configuration.component
 import { CalculationResultsComponent } from '../calculation-results/calculation-results.component';
 import { ProductInsightsComponent } from '../product-insights/product-insights.component';
 import { downloadSampleExport } from '../../core/sample-download';
-import { PriceBookService } from '../../core/price-book.service';
-import { PricingWorkspaceService } from '../../core/pricing-workspace.service';
-import { supportList } from '../../../../../shared/domain/price-books';
+import { PriceBookService } from '../../features/price-books/price-book.service';
+import { PricingWorkspaceService } from '../../features/price-books/pricing-workspace.service';
+import { supportList } from '../../../../../shared/price-books/price-books';
 import { CalculationResponse, Configuration, ReportUpload } from '../../models';
 import { ExcelApiService, readableError, saveDownload } from '../../services/excel-api.service';
 @Component({

@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { ITEM_COLUMNS } from '../shared/models';
 import { SAMPLE_EXPORT_ROWS } from '../frontend/src/app/mock-data/sample-export';
-import { SAMPLE_PRICE_BOOK_ROWS } from '../frontend/src/app/mock-data/sample-price-book';
+import { SAMPLE_PRICE_BOOK_ROWS } from '../frontend/src/app/features/price-books/sample-price-book';
 import { ACCOUNTS, editNetPrice, signIn, signOut } from './helpers';
 
 function sampleFile() {

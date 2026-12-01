@@ -5,12 +5,12 @@ import type {
   Prisma,
   User as UserRow,
 } from '../generated/prisma/client';
-import type { ManualProduct } from '../../../shared/domain/manual-products';
-import { PRICE_TYPES } from '../../../shared/domain/price-access';
+import type { ManualProduct } from '../../../shared/price-books/manual-products';
+import { PRICE_TYPES } from '../../../shared/price-books/price-access';
 import { isProductStaff, Role } from '../../../shared/domain/roles';
 import type { UserAccount } from '../../../shared/domain/user-accounts';
-import type { PriceBook } from '../../../shared/domain/price-books';
-import type { PriceBookEntry } from '../../../shared/domain/pricing';
+import type { PriceBook } from '../../../shared/price-books/price-books';
+import type { PriceBookEntry } from '../../../shared/price-books/pricing';
 
 /** Calendar dates are stored as UTC midnight so no time zone can shift them. */
 export const isoDate = (value: Date): string =>

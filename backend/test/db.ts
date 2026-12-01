@@ -8,14 +8,17 @@ import { TEST_DB } from './db-settings';
 process.env['DATABASE_URL'] = TEST_DB.databaseUrl;
 process.env['AUTH_SECRET'] ||= 'test-secret-test-secret-test-secret-123';
 
-import { runAll } from './harness';
+import { join } from 'node:path';
+import { runAll } from '../../shared/testing/harness';
+import { loadSpecs } from '../../shared/testing/specs';
 import './db-schema';
 import './db-calculation';
 import './db-auth';
 import './db-accounts';
 import './db-product-accounts';
-import './db-pricing';
-import './db-price-access';
 import './db-activity';
+
+// Database checks next to the code in backend/src (`*.db.spec.ts`).
+loadSpecs([join(__dirname, '../src')], 'db');
 
 void runAll().then(() => process.exit(process.exitCode ?? 0));

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import type { Prisma, PrismaClient } from '../generated/prisma/client';
-import { SEED_PRICE_BOOKS } from '../../../shared/seed/price-books';
+import { SEED_PRICE_BOOKS } from '../../../shared/price-books/seed';
 import { SEED_USERS } from '../../../shared/seed/users';
 import { lock, TX_OPTIONS, USERS_LOCK } from './locks';
 import { bookToRows } from './mappers';

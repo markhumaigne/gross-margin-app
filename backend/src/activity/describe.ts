@@ -1,7 +1,7 @@
 import type { ActivityAction, ActivityChange } from '../../../shared/domain/activity';
-import { productIdKey } from '../../../shared/domain/manual-products';
-import type { PriceBook } from '../../../shared/domain/price-books';
-import type { PriceBookEntry } from '../../../shared/domain/pricing';
+import { productIdKey } from '../../../shared/price-books/manual-products';
+import type { PriceBook } from '../../../shared/price-books/price-books';
+import type { PriceBookEntry } from '../../../shared/price-books/pricing';
 import { ROLE_LABELS } from '../../../shared/domain/roles';
 import { accountStatus, UserAccount } from '../../../shared/domain/user-accounts';
 

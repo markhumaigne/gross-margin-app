@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import {
   bookSnapshot,
   describeAccountChanges,
@@ -10,8 +10,8 @@ import {
 import { activityWorkbook, changeLine, describeFilter } from '../src/activity/activity-export';
 import { MAX_CHANGES } from '../src/activity/activity-log.service';
 import type { ActivityEntry } from '../../shared/domain/activity';
-import type { PriceBook } from '../../shared/domain/price-books';
-import type { PriceBookEntry } from '../../shared/domain/pricing';
+import type { PriceBook } from '../../shared/price-books/price-books';
+import type { PriceBookEntry } from '../../shared/price-books/pricing';
 import { SEED_USERS } from '../../shared/seed/users';
 import ExcelJS from 'exceljs';
 

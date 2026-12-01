@@ -2,7 +2,7 @@ import { buildSampleExportWorkbook, SAMPLE_EXPORT_FILE_NAME } from '../domain/sa
 import {
   buildSamplePriceBookWorkbook,
   SAMPLE_PRICE_BOOK_FILE_NAME,
-} from '../domain/sample-price-book-file';
+} from '../features/price-books/sample-price-book-file';
 
 function saveWorkbook(data: ArrayBuffer, fileName: string) {
   const url = URL.createObjectURL(

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { authorize, captureActivity } from './helpers';
 import { createApplication } from '../src/create-app';
 import { AccountsRepository, escapeLike } from '../src/accounts/accounts.repository';

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { buildSalesReport, detectMapping } from '../src/app/domain/sales-report';
-import { PriceBook } from '../../shared/domain/price-books';
-import { PriceBookEntry } from '../../shared/domain/pricing';
-import { matchPriceBook } from '../src/app/domain/price-match';
+import { PriceBook } from '../../shared/price-books/price-books';
+import { PriceBookEntry } from '../../shared/price-books/pricing';
+import { matchPriceBook } from '../../shared/price-books/price-match';
 
 const book = (o: Partial<PriceBook>): PriceBook => ({
   id: 'PL000013',

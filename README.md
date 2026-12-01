@@ -442,11 +442,22 @@ npm run test:e2e
 
 Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
 
-`npm test` also runs the frontend checks (`frontend/test/`, over the shared domain code in `shared/domain/`): money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
+`npm test` also runs the frontend checks (`frontend/test/` and the `*.spec.ts` files in `shared/` and `frontend/src/`): money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
 Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules and row mapping. Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
 
 ## Project layout
+
+The code is moving to feature folders: each feature gets a folder with the same name in every layer, and each check sits next to the code it tests. Price books have moved; accounts, activity and the calculator follow.
+
+```text
+shared/price-books/                       Price book rules, access, ZenPOS import, Support, Price ID matching, seed, API types
+backend/src/price-books/                  /api/pricing and /api/price-books: controller, service, repository
+frontend/src/app/features/price-books/    List, editor, product picker, their services and the sample price book
+e2e/price-books/                          Price book browser tests
+```
+
+Not moved yet:
 
 ```text
 frontend/src/app/
@@ -459,10 +470,10 @@ frontend/src/app/
   app.routes.ts                     Routes and role guards
   core/                             API-backed sign-in, guards, interceptor and services
   layout/                           Shared sidebar/topbar shell
-  pages/                            Login, access denied, users, price books
-  domain/                           Sales export parsing, price matching and sample files
-  mock-data/                        Downloadable sample Sales Report and price book
-frontend/test/                      Frontend domain checks (ts-node)
+  pages/                            Login, access denied, users, activity
+  domain/                           Sales export parsing and the sample Sales Report file
+  mock-data/                        Downloadable sample Sales Report
+frontend/test/                      Frontend and shared checks not yet next to their code (ts-node)
 backend/src/
   excel/                            SheetJS parser, endpoints and ExcelJS exporter
   calculation/                      Decimal.js calculations, allocations and matching
@@ -470,14 +481,21 @@ backend/src/
   database/                         Prisma client, row mappers, locks and first-run seeding
   auth/                             Sign-in, tokens, auth guard and permissions
   accounts/                         /api/users controller, service and repository
-  pricing/                          /api/pricing and /api/price-books
+  activity/                         /api/activity, the activity log and its export
 backend/prisma/                     schema.prisma, migrations and the seed CLI
 backend/scripts/                    Test schema preparation
 shared/models.ts                    API contracts and exact output column definitions
-shared/api.ts                       Request/response types for the account and pricing API
-shared/domain/                      Framework-free pricing, accounts and price book logic
-shared/seed/                        Demo users and price books used by the seed
-backend/test/                       Unit/integration and actual-report checks
+shared/api.ts                       Request/response types for the account API
+shared/domain/                      Framework-free money, dates, roles, accounts and activity logic
+shared/seed/                        Demo users used by the seed
+shared/testing/                     The test harness, and the loader that finds *.spec.ts files
+backend/test/                       Unit/integration and actual-report checks not yet next to their code
 e2e/                                Browser workflow tests
 sample-data/                        Instructions; private files are not bundled
 ```
+
+**Where checks go.** Put a check beside the file it tests: `price-access.spec.ts` next to `price-access.ts`. Import `test` from `shared/testing/harness`. The runners find these files on their own, so nothing needs registering:
+
+- `npm test` runs `backend/src/**/*.spec.ts`, `shared/**/*.spec.ts` and `frontend/src/**/*.spec.ts`. Frontend checks run under ts-node, so they cover framework-free code, not Angular components.
+- Checks that need the test database are named `*.db.spec.ts` and run only with `npm run test:db -w backend`.
+- Browser tests go in `e2e/<feature>/`.

@@ -13,7 +13,7 @@ import {
   NO_ACCESS,
   normalizeAccess,
   PriceAccess,
-} from '../../../shared/domain/price-access';
+} from '../../../shared/price-books/price-access';
 import type { Result } from '../../../shared/domain/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/domain/roles';
 import {

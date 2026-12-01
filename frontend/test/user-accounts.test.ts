@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { expectFail, expectOk, test } from './harness';
+import { expectFail, expectOk, test } from '../../shared/testing/harness';
 import {
   accountStatus,
   addUser,

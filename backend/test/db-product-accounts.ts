@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { freshDb } from './db-helpers';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import { AccountsService } from '../src/accounts/accounts.service';

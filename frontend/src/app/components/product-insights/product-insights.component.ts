@@ -1,7 +1,7 @@
 import { Component, computed, inject, Input, signal } from '@angular/core';
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
-import { PriceBookService } from '../../core/price-book.service';
-import { PRICE_MATCH_LABELS } from '../../domain/price-match';
+import { PriceBookService } from '../../features/price-books/price-book.service';
+import { PRICE_MATCH_LABELS } from '../../../../../shared/price-books/price-match';
 import { readSpreadsheet } from '../../domain/read-spreadsheet';
 import {
   buildSalesReport,

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { Client } from 'pg';
 import request from 'supertest';
-import { test } from './harness';
+import { test } from '../../shared/testing/harness';
 import { freshDb } from './db-helpers';
 import { reportFixture } from './helpers';
 import { createApplication } from '../src/create-app';
