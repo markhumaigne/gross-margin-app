@@ -14,7 +14,7 @@ import {
 } from '../../../../../shared/price-books/price-books';
 import { BookImportSummary } from '../../../../../shared/price-books/price-book-import';
 import { readSpreadsheet } from '../calculator/read-spreadsheet';
-import { fail, ok, Result } from '../../../../../shared/domain/result';
+import { fail, ok, Result } from '../../../../../shared/common/result';
 import { validateUploadFile } from '../calculator/sales-report';
 import { parseZenposPriceBook } from '../../../../../shared/price-books/zenpos-price-book';
 import { apiResult } from '../../core/api-result';

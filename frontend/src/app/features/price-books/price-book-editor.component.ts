@@ -5,8 +5,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { PriceBookService } from './price-book.service';
 import { PricingWorkspaceService } from './pricing-workspace.service';
-import { isIsoDate, todayInManila } from '../../../../../shared/domain/dates';
-import { parseMoney } from '../../../../../shared/domain/money';
+import { isIsoDate, todayInManila } from '../../../../../shared/common/dates';
+import { parseMoney } from '../../../../../shared/common/money';
 import {
   ManualProductDraft,
   MANUAL_PRODUCT_FIELDS,

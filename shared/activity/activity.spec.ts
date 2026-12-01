@@ -10,7 +10,7 @@ import {
   manilaDateRange,
   validateActivityFilter,
 } from './activity';
-import { manilaFileStamp } from '../domain/dates';
+import { manilaFileStamp } from '../common/dates';
 import { activityScope, ROLE_LABELS } from '../accounts/roles';
 
 test('Admin and Accounting Head see every entry; product staff only their own', () => {

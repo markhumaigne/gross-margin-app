@@ -1,4 +1,4 @@
-import { isIsoDate } from '../domain/dates';
+import { isIsoDate } from '../common/dates';
 import { productIdKey } from './manual-products';
 import {
   entryFromDraft,
@@ -7,7 +7,7 @@ import {
   PriceBookEntryDraft,
   validateEntryDraft,
 } from './pricing';
-import { fail, ok, Result } from '../domain/result';
+import { fail, ok, Result } from '../common/result';
 import type { PriceSupport } from '../calculator/models';
 import type { PricingAccess } from './price-access';
 

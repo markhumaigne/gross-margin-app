@@ -14,7 +14,7 @@ import { Response } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { ACTIVITY_ACTIONS, ActivityAction } from '../../../../shared/activity/activity';
-import { manilaFileStamp } from '../../../../shared/domain/dates';
+import { manilaFileStamp } from '../../../../shared/common/dates';
 import type { UserAccount } from '../../../../shared/accounts/user-accounts';
 import {
   Calculation,

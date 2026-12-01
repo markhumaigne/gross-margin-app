@@ -1,19 +1,15 @@
 import assert from 'node:assert/strict';
-import { test } from '../../shared/testing/harness';
-import { Prisma } from '../src/generated/prisma/client';
-import type { PriceBook } from '../../shared/price-books/price-books';
-import { applyZenposPriceBook } from '../../shared/price-books/price-book-import';
-import type { ZenposPriceBook, ZenposProductRow } from '../../shared/price-books/zenpos-price-book';
-import { SEED_PRICE_BOOKS } from '../../shared/price-books/seed';
-import {
-  bookFromRow,
-  bookToRows,
-  dateValue,
-  diffBooks,
-  isoDate,
-  userFromRow,
-} from '../src/database/mappers';
-import { testDatabase } from '../src/env';
+import { test } from '../../../shared/testing/harness';
+import { Prisma } from '../generated/prisma/client';
+import type { PriceBook } from '../../../shared/price-books/price-books';
+import { applyZenposPriceBook } from '../../../shared/price-books/price-book-import';
+import type {
+  ZenposPriceBook,
+  ZenposProductRow,
+} from '../../../shared/price-books/zenpos-price-book';
+import { SEED_PRICE_BOOKS } from '../../../shared/price-books/seed';
+import { bookFromRow, bookToRows, dateValue, diffBooks, isoDate, userFromRow } from './mappers';
+import { testDatabase } from '../env';
 
 const zrow = (productId: string, netPrice: number): ZenposProductRow => ({
   productId,

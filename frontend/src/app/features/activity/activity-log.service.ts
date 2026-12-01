@@ -8,7 +8,7 @@ import {
   ActivityPerson,
   activityQuery,
 } from '../../../../../shared/activity/activity';
-import { Result } from '../../../../../shared/domain/result';
+import { Result } from '../../../../../shared/common/result';
 import { saveDownload } from '../../core/downloads';
 import { apiResult } from '../../core/api-result';
 

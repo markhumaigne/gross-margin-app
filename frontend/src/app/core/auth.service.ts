@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import type { LoginRequest, LoginResponse } from '../../../../shared/accounts/api';
-import { Result } from '../../../../shared/domain/result';
+import { Result } from '../../../../shared/common/result';
 import { hasPermission, Permission } from '../../../../shared/accounts/roles';
 import { UserAccount } from '../../../../shared/accounts/user-accounts';
 import { apiResult } from './api-result';

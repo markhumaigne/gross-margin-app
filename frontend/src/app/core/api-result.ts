@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { fail, ok, Result } from '../../../../shared/domain/result';
+import { fail, ok, Result } from '../../../../shared/common/result';
 
 /** Settles an API request into a Result whose error is the readable message. */
 export async function apiResult<T>(request: Promise<T>): Promise<Result<T>> {

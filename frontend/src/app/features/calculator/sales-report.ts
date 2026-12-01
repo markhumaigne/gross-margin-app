@@ -4,7 +4,7 @@ import {
   parseMoney,
   percentOf,
   toCents,
-} from '../../../../../shared/domain/money';
+} from '../../../../../shared/common/money';
 import { normalizePriceId, PriceBook } from '../../../../../shared/price-books/price-books';
 import { matchPriceBook, PriceMatchStatus } from '../../../../../shared/price-books/price-match';
 import { saleSupportCents, Support } from '../../../../../shared/price-books/support';

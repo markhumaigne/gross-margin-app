@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Result } from '../domain/result';
+import type { Result } from '../common/result';
 
 interface TestCase {
   name: string;

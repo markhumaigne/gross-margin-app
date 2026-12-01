@@ -12,7 +12,7 @@ import {
   NO_ACCESS,
   PriceAccess,
 } from '../../../../../shared/price-books/price-access';
-import { Result } from '../../../../../shared/domain/result';
+import { Result } from '../../../../../shared/common/result';
 import {
   AssignableRole,
   isProductStaff,

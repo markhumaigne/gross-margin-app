@@ -1,4 +1,4 @@
-import { isIsoDate } from '../domain/dates';
+import { isIsoDate } from '../common/dates';
 import { activityScope, Role, ROLE_LABELS, teamRoles } from '../accounts/roles';
 import type { UserAccount } from '../accounts/user-accounts';
 

@@ -1,5 +1,5 @@
-import { isIsoDate } from '../domain/dates';
-import { parseMoney } from '../domain/money';
+import { isIsoDate } from '../common/dates';
+import { parseMoney } from '../common/money';
 import {
   ManualProduct,
   ManualProductDraft,

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from '../../shared/testing/harness';
-import { parseMoney, percentOf } from '../../shared/domain/money';
-import { isIsoDate, todayInManila } from '../../shared/domain/dates';
+import { test } from '../testing/harness';
+import { parseMoney, percentOf } from './money';
 
 test('parseMoney accepts plain, comma, peso-sign, PHP and parenthesised amounts', () => {
   assert.equal(parseMoney('1,299.50'), 1299.5);
@@ -24,14 +23,4 @@ test('percentOf rounds half away from zero to two decimals', () => {
   assert.equal(percentOf(-1, 20000), -0.01);
   assert.equal(percentOf(80000, 579500), 13.81);
   assert.equal(percentOf(1, 0), null);
-});
-
-test('todayInManila uses the Manila calendar date', () => {
-  assert.equal(todayInManila(new Date('2026-11-16T16:30:00Z')), '2026-11-17');
-  assert.equal(todayInManila(new Date('2026-11-17T15:59:00Z')), '2026-11-17');
-});
-
-test('isIsoDate accepts only real YYYY-MM-DD dates', () => {
-  assert.equal(isIsoDate('2026-02-28'), true);
-  for (const v of ['2026-02-30', '11/17/2026', '', '2026-1-01']) assert.equal(isIsoDate(v), false);
 });

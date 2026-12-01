@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { Client } from 'pg';
-import { test } from '../../shared/testing/harness';
-import { freshDb } from './db-helpers';
-import { dateValue, isoDate } from '../src/database/mappers';
-import { seedIfEmpty } from '../src/database/seed';
-import { TEST_DB } from './db-settings';
+import { test } from '../../../shared/testing/harness';
+import { freshDb } from '../../test/db-helpers';
+import { dateValue, isoDate } from './mappers';
+import { seedIfEmpty } from './seed';
+import { TEST_DB } from '../../test/db-settings';
 
 const code = (e: unknown): unknown => (e as { code?: unknown }).code;
 const user = (over: Record<string, unknown>) => ({
@@ -194,7 +194,7 @@ test('seeded accounts store bcrypt hashes, not passwords', async () => {
   }
 });
 
-const MIGRATIONS_DIR = path.join(__dirname, '..', 'prisma', 'migrations');
+const MIGRATIONS_DIR = path.join(__dirname, '..', '..', 'prisma', 'migrations');
 const migrationSql = (name: string): string =>
   readFileSync(path.join(MIGRATIONS_DIR, name, 'migration.sql'), 'utf8');
 const BEFORE_PRODUCT_ROLES = [

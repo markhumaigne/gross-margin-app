@@ -14,7 +14,7 @@ import {
   normalizeAccess,
   PriceAccess,
 } from '../../../shared/price-books/price-access';
-import type { Result } from '../../../shared/domain/result';
+import type { Result } from '../../../shared/common/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/accounts/roles';
 import {
   ACCOUNT_NOT_FOUND,

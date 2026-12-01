@@ -11,7 +11,7 @@ import type {
   PriceBookWriteResponse,
 } from '../../../shared/price-books/api';
 import type { ActivityAction } from '../../../shared/activity/activity';
-import { todayInManila } from '../../../shared/domain/dates';
+import { todayInManila } from '../../../shared/common/dates';
 import {
   canOpenPriceBook,
   creatableTypes,
@@ -34,7 +34,7 @@ import {
   setPriceBookActive,
 } from '../../../shared/price-books/price-books';
 import { isProductStaff } from '../../../shared/accounts/roles';
-import type { Result } from '../../../shared/domain/result';
+import type { Result } from '../../../shared/common/result';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import type { ZenposPriceBook } from '../../../shared/price-books/zenpos-price-book';
 import { AccountsRepository } from '../accounts/accounts.repository';

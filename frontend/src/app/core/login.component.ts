@@ -2,8 +2,8 @@ import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { AuthService } from '../../core/auth.service';
-import { safeReturnUrl } from '../../core/guards';
+import { AuthService } from './auth.service';
+import { safeReturnUrl } from './guards';
 
 @Component({
   selector: 'app-login',

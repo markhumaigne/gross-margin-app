@@ -1,4 +1,4 @@
-import { isBlank, parseMoney, percentOf, toCents } from '../domain/money';
+import { isBlank, parseMoney, percentOf, toCents } from '../common/money';
 
 /**
  * Supplier Support on an external promotion (PS) price book row, entered by the product manager:

@@ -1,5 +1,5 @@
 import type { PriceIdPrefix } from './price-books';
-import { fail, ok, Result } from '../domain/result';
+import { fail, ok, Result } from '../common/result';
 import { hasPermission, isProductStaff, Role } from '../accounts/roles';
 import type { UserAccount } from '../accounts/user-accounts';
 

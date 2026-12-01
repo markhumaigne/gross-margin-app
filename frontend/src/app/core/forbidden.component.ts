@@ -1,8 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { AuthService } from '../../core/auth.service';
-import { homePath, ROLE_LABELS } from '../../../../../shared/accounts/roles';
+import { AuthService } from './auth.service';
+import { homePath, ROLE_LABELS } from '../../../../shared/accounts/roles';
 
 @Component({
   selector: 'app-forbidden',

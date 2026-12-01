@@ -1,4 +1,4 @@
-import { parseMoney } from '../domain/money';
+import { parseMoney } from '../common/money';
 
 /** A price book row's own product details, from a ZenPOS price book import or manual entry. */
 export interface ManualProduct {
