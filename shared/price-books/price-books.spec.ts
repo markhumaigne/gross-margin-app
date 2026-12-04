@@ -9,12 +9,15 @@ import {
   filterEntries,
   filterPriceBooks,
   hasErrors,
+  isLocked,
   isSupportBook,
+  lockedReason,
   nextPriceBookId,
   PriceBook,
   PriceBookDraft,
   savePriceBook,
   setPriceBookActive,
+  setPriceBookLocked,
   supportList,
   validatePriceBook,
 } from './price-books';
@@ -362,6 +365,8 @@ const book = (id: string): PriceBook => ({
   entries: [],
   updatedAt: now.toISOString(),
   updatedBy: 'x',
+  lockedAt: null,
+  lockedBy: null,
 });
 
 test('PI Price IDs are accepted and the error names all three prefixes', () => {
@@ -454,4 +459,89 @@ test('support list holds PS entries with Support only, active or not', () => {
   assert.deepEqual(supportList([ps, pl]), [
     { priceId: 'PS000015', productId: 'A', support: '500.00' },
   ]);
+});
+
+const later = new Date('2026-11-20T03:15:00Z');
+
+test('locking records who and when and changes nothing else', () => {
+  const books = [...SEED_PRICE_BOOKS];
+  const before = books.find((b) => b.id === 'PL000030')!;
+  assert.equal(isLocked(before), false);
+  const locked = expectOk(setPriceBookLocked(books, 'PL000030', true, 'Head', later));
+  const after = locked.find((b) => b.id === 'PL000030')!;
+  assert.equal(isLocked(after), true);
+  assert.equal(after.lockedAt, later.toISOString());
+  assert.equal(after.lockedBy, 'Head');
+  // Still active, same products and prices, same "Last updated".
+  assert.deepEqual({ ...after, lockedAt: null, lockedBy: null }, before);
+  assert.deepEqual(
+    locked.filter((b) => b.id !== 'PL000030'),
+    books.filter((b) => b.id !== 'PL000030'),
+  );
+});
+
+test('unlocking clears the lock; locking twice or unlocking twice is refused', () => {
+  const locked = expectOk(setPriceBookLocked(SEED_PRICE_BOOKS, 'PL000013', true, 'Head', later));
+  assert.equal(
+    expectFail(setPriceBookLocked(locked, 'PL000013', true, 'Admin', later)),
+    'Price book PL000013 is already locked.',
+  );
+  const unlocked = expectOk(setPriceBookLocked(locked, 'PL000013', false, 'Admin', later));
+  assert.deepEqual(unlocked, [...SEED_PRICE_BOOKS]);
+  assert.equal(
+    expectFail(setPriceBookLocked(unlocked, 'PL000013', false, 'Admin', later)),
+    'Price book PL000013 is already unlocked.',
+  );
+  assert.equal(
+    expectFail(setPriceBookLocked(SEED_PRICE_BOOKS, 'PL999999', true, 'Head', later)),
+    'Price book not found.',
+  );
+});
+
+test('every Price ID type can be locked, active or inactive', () => {
+  const books = [book('PS000010'), book('PI000004'), { ...book('PL000077'), active: false }];
+  let next: PriceBook[] = books;
+  for (const b of books) next = expectOk(setPriceBookLocked(next, b.id, true, 'Head', later));
+  assert.deepEqual(
+    next.map((b) => [b.id, b.active, isLocked(b)]),
+    [
+      ['PS000010', true, true],
+      ['PI000004', true, true],
+      ['PL000077', false, true],
+    ],
+  );
+});
+
+test('a locked book names who locked it when a change is refused', () => {
+  assert.equal(lockedReason(book('PS000010')), null);
+  assert.equal(lockedReason(undefined), null);
+  const locked = { ...book('PS000010'), lockedAt: later.toISOString(), lockedBy: 'Demo Head' };
+  assert.equal(
+    lockedReason(locked),
+    'Price book PS000010 is locked by Demo Head. Ask the Product Head or an Admin to unlock it first.',
+  );
+});
+
+test('saving keeps the stored lock; new books and duplicates start unlocked', () => {
+  const locked = {
+    ...SEED_PRICE_BOOKS[0],
+    lockedAt: later.toISOString(),
+    lockedBy: 'Demo Head',
+  };
+  const saved = expectOk(savePriceBook([locked], draftFromBook(locked), locked.id, 'x', now)).book;
+  assert.equal(saved.lockedAt, locked.lockedAt);
+  assert.equal(saved.lockedBy, 'Demo Head');
+  const created = expectOk(savePriceBook([locked], base(), null, 'x', now)).book;
+  assert.equal(created.lockedAt, null);
+  assert.equal(created.lockedBy, null);
+  const copy = expectOk(duplicatePriceBook([locked], locked.id, 'x', now)).book;
+  assert.equal(copy.lockedAt, null);
+  assert.equal(copy.lockedBy, null);
+});
+
+test('a locked PS promo keeps sending its Support to the calculator', () => {
+  const { book: ps, books } = expectOk(savePriceBook([], supportDraft('PS000077'), null, 'x', now));
+  const locked = expectOk(setPriceBookLocked(books, ps.id, true, 'Head', later));
+  assert.deepEqual(supportList(locked), supportList(books));
+  assert.equal(supportList(locked).length, 1);
 });

@@ -36,6 +36,8 @@ export const ACTIVITY_ACTIONS = {
   'price-book.activated': { label: 'Activated price book', group: 'Price books' },
   'price-book.deactivated': { label: 'Deactivated price book', group: 'Price books' },
   'price-book.deleted': { label: 'Deleted price book', group: 'Price books' },
+  'price-book.locked': { label: 'Locked price book', group: 'Price books' },
+  'price-book.unlocked': { label: 'Unlocked price book', group: 'Price books' },
   'price-book.products-added': { label: 'Added products', group: 'Price books' },
   'price-book.products-removed': { label: 'Removed products', group: 'Price books' },
   'price-book.prices-changed': { label: 'Changed prices', group: 'Price books' },

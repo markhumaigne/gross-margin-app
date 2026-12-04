@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { test } from '../../../shared/testing/harness';
-import { authorize } from '../../test/helpers';
+import { authorize, captureActivity } from '../../test/helpers';
 import { createApplication } from '../create-app';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 
@@ -70,4 +70,42 @@ test('Product Managers and Product Assistants cannot import price books', () =>
         'Only the Product Head or an Admin can import price books.',
       );
     }
+  }));
+
+test('Product Managers and Product Assistants are refused lock and unlock, and it is logged', () =>
+  withApp(async (app) => {
+    for (const role of ['product-manager', 'product-assistant'] as const) {
+      for (const locked of [true, false]) {
+        const header = authorize(app, {
+          ...productHead,
+          id: 'u-4',
+          role,
+          access: { types: ['PS', 'PI', 'PL'], priceIds: [] },
+        });
+        const recorded = captureActivity(app);
+        const response = await request(app.getHttpServer())
+          .patch('/api/price-books/PS000015/lock')
+          .set('Authorization', header)
+          .send({ locked })
+          .expect(403);
+        assert.equal(
+          response.body.message,
+          'Only the Product Head or an Admin can lock or unlock price books.',
+        );
+        assert.deepEqual(
+          recorded.map((e) => [e.action, e.result, e.targets]),
+          [['auth.access-denied', 'refused', ['PATCH /api/price-books/PS000015/lock', 'PS000015']]],
+        );
+      }
+    }
+  }));
+
+test('a lock request must say locked true or false', () =>
+  withApp(async (app) => {
+    for (const body of [{}, { locked: 'yes' }, { locked: true, extra: 1 }])
+      await request(app.getHttpServer())
+        .patch('/api/price-books/PS000015/lock')
+        .set('Authorization', authorize(app, productHead))
+        .send(body)
+        .expect(400);
   }));

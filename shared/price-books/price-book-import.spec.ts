@@ -197,3 +197,18 @@ test('PL and PI imports never store Support', () => {
   assert.ok(book.entries.every((e) => !('support' in e)));
   assert.equal(summary.supportKept, 0);
 });
+
+test('an import never locks or unlocks the book it updates', () => {
+  const locked = SEED_PRICE_BOOKS.map((b) => ({
+    ...b,
+    lockedAt: '2026-11-17T00:00:00.000Z',
+    lockedBy: 'Head',
+  }));
+  const file = parsed({ priceId: 'PL000013' });
+  const updated = run(locked, file).book;
+  assert.equal(updated.lockedAt, '2026-11-17T00:00:00.000Z');
+  assert.equal(updated.lockedBy, 'Head');
+  const created = run(SEED_PRICE_BOOKS).book;
+  assert.equal(created.lockedAt, null);
+  assert.equal(created.lockedBy, null);
+});
