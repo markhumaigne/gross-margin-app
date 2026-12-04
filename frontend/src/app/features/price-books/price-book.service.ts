@@ -6,6 +6,7 @@ import type {
   PriceBookImportResponse,
   PriceBookWriteResponse,
   SavePriceBookRequest,
+  SetLockedRequest,
 } from '../../../../../shared/price-books/api';
 import {
   PriceBook,
@@ -106,6 +107,17 @@ export class PriceBookService {
       this.http.patch<PriceBookWriteResponse>(`/api/price-books/${encodeURIComponent(id)}/active`, {
         active,
       }),
+    );
+  }
+
+  /** Product Head and Admins only; the API refuses everyone else. */
+  setLocked(id: string, locked: boolean): Promise<Result<PriceBook>> {
+    const body: SetLockedRequest = { locked };
+    return this.written(
+      this.http.patch<PriceBookWriteResponse>(
+        `/api/price-books/${encodeURIComponent(id)}/lock`,
+        body,
+      ),
     );
   }
 

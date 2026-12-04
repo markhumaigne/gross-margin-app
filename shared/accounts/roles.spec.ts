@@ -14,12 +14,14 @@ test('role permissions match the access matrix', () => {
   assert.deepEqual([...ROLE_PERMISSIONS.admin].sort(), [
     'calculator',
     'price-book-import',
+    'price-book-lock',
     'price-books',
     'users',
   ]);
   assert.deepEqual([...ROLE_PERMISSIONS['accounting-head']], ['calculator']);
   assert.deepEqual([...ROLE_PERMISSIONS['product-head']].sort(), [
     'price-book-import',
+    'price-book-lock',
     'price-books',
     'users',
   ]);

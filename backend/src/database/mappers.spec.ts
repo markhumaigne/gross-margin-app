@@ -82,6 +82,21 @@ test('every seed price book and an imported PS book survive the row mapping', ()
     assert.deepStrictEqual(bookFromRow(asStoredRow(bookToRows(book))), book);
 });
 
+test('a locked book keeps who locked it and when through the row mapping', () => {
+  const book: PriceBook = {
+    ...importedPsBookWithManualAndSupport(),
+    lockedAt: '2026-12-04T01:15:30.123Z',
+    lockedBy: 'Demo Product Head',
+  };
+  const rows = bookToRows(book);
+  assert.equal((rows.book.lockedAt as Date).toISOString(), book.lockedAt);
+  assert.equal(rows.book.lockedBy, 'Demo Product Head');
+  assert.deepStrictEqual(bookFromRow(asStoredRow(rows)), book);
+  const unlocked = bookToRows(SEED_PRICE_BOOKS[0]).book;
+  assert.equal(unlocked.lockedAt, null);
+  assert.equal(unlocked.lockedBy, null);
+});
+
 test('an entry stored without its own product details fails loudly', () => {
   const stored = asStoredRow(bookToRows(importedPsBookWithManualAndSupport())) as {
     entries: Record<string, unknown>[];

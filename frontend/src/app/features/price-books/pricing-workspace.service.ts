@@ -10,7 +10,7 @@ import { AuthService } from '../../core/auth.service';
 const LOAD_FAILED = 'Price books could not be loaded. Check the connection and try again.';
 const EMPTY: PricingSnapshot = { books: [] };
 /** Until the API says otherwise, offer nothing that changes price books. */
-const NO_ACCESS: PricingAccess = { all: false, createTypes: [], canImport: false };
+const NO_ACCESS: PricingAccess = { all: false, createTypes: [], canImport: false, canLock: false };
 
 /** Price books as stored by the API; empty whenever nobody is signed in. */
 @Injectable({ providedIn: 'root' })

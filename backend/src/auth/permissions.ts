@@ -12,6 +12,7 @@ export const DENIED_MESSAGES: Record<Permission, string> = {
   calculator: 'You do not have permission to use the bank rate calculator.',
   'price-books': 'You do not have permission to manage price books.',
   'price-book-import': 'Only the Product Head or an Admin can import price books.',
+  'price-book-lock': 'Only the Product Head or an Admin can lock or unlock price books.',
   users: 'You do not have permission to manage user accounts.',
 };
 

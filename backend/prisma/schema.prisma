@@ -64,6 +64,8 @@ model PriceBookGrant {
 
 /// id is the POS Price ID (PL/PS/PI + 6 digits, CHECK in the migration).
 /// Names are unique case-insensitively (expression index in the migration).
+/// A locked book (issue #12) has locked_at and locked_by both set, or both null while unlocked
+/// (CHECK in the migration); the API refuses every change to it until it is unlocked.
 model PriceBook {
   id             String           @id
   name           String
@@ -73,6 +75,10 @@ model PriceBook {
   active         Boolean
   updatedAt      DateTime         @map("updated_at") @db.Timestamptz(3)
   updatedBy      String           @map("updated_by")
+  /// When the Product Head or an Admin locked the book.
+  lockedAt       DateTime?        @map("locked_at") @db.Timestamptz(3)
+  /// Who locked it: their name at the time, like updated_by.
+  lockedBy       String?          @map("locked_by")
   entries        PriceBookEntry[]
   grants         PriceBookGrant[]
 

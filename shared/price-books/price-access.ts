@@ -36,6 +36,8 @@ export interface PricingAccess {
   /** Types the viewer may create new price books in. */
   createTypes: PriceIdPrefix[];
   canImport: boolean;
+  /** The Product Head and Admins lock and unlock price books; nobody else may. */
+  canLock: boolean;
 }
 
 type Holder = { role: Role; access: PriceAccess | null };
@@ -72,6 +74,7 @@ export function pricingAccess(user: Holder): PricingAccess {
     all: access.kind === 'all',
     createTypes: creatableTypes(access),
     canImport: hasPermission(user.role, 'price-book-import'),
+    canLock: hasPermission(user.role, 'price-book-lock'),
   };
 }
 

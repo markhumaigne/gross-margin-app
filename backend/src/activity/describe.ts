@@ -150,6 +150,17 @@ export function describeBookEdit(
   return entries.length ? entries : [{ action: 'price-book.edited', changes: [] }];
 }
 
+const lockState = (book: Pick<PriceBook, 'lockedAt'>): string =>
+  book.lockedAt ? 'Locked' : 'Unlocked';
+
+/** A lock or unlock: the lock itself, and whose lock it is before and after. */
+export function describeLock(before: PriceBook, after: PriceBook): ActivityChange[] {
+  return [
+    { field: 'Lock', before: lockState(before), after: lockState(after) },
+    { field: 'Locked by', before: before.lockedBy, after: after.lockedBy },
+  ];
+}
+
 /** All before/after values of an import, in one list. */
 export function describeImport(before: PriceBook | undefined, after: PriceBook): ActivityChange[] {
   if (!before) return bookSnapshot(after, 'after');

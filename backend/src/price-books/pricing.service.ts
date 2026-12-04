@@ -24,6 +24,7 @@ import { applyZenposPriceBook } from '../../../shared/price-books/price-book-imp
 import {
   deletePriceBook,
   duplicatePriceBook,
+  lockedReason,
   normalizePriceId,
   PRICE_ID_PATTERN,
   PriceBook,
@@ -32,8 +33,9 @@ import {
   PricingSnapshot,
   savePriceBook,
   setPriceBookActive,
+  setPriceBookLocked,
 } from '../../../shared/price-books/price-books';
-import { isProductStaff } from '../../../shared/accounts/roles';
+import { hasPermission, isProductStaff } from '../../../shared/accounts/roles';
 import type { Result } from '../../../shared/common/result';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import type { ZenposPriceBook } from '../../../shared/price-books/zenpos-price-book';
@@ -45,7 +47,9 @@ import {
   count,
   describeBookEdit,
   describeImport,
+  describeLock,
 } from '../activity/describe';
+import { DENIED_MESSAGES } from '../auth/permissions';
 import { diffBooks } from '../database/mappers';
 import { lock, PRICING_LOCK, TX_OPTIONS } from '../database/locks';
 import { PrismaService } from '../database/prisma.service';
@@ -53,8 +57,11 @@ import { PricingRepository } from './pricing.repository';
 
 type Change = Result<{ books: PriceBook[]; book: PriceBook | null; extra: unknown }>;
 type Entry = Omit<ActivityDraft, 'actor'>;
-/** Refuses (by throwing) a change the actor's access does not allow, before anything runs. */
-type AccessCheck = (access: PriceBookAccess) => void;
+/**
+ * Refuses (by throwing) a change the actor's access does not allow, before anything runs. It is
+ * given the actor's account as read inside the transaction.
+ */
+type AccessCheck = (access: PriceBookAccess, actor: UserAccount) => void;
 
 const NOT_FOUND = 'Price book not found.';
 
@@ -83,6 +90,28 @@ const mayImport: AccessCheck = (access) => {
   if (access.kind !== 'all')
     throw new ForbiddenException('Only the Product Head or an Admin can import price books.');
 };
+
+/**
+ * Locking and unlocking are for the Product Head and Admins (route permission). Checked again
+ * here so a role changed while the request was on its way still applies.
+ */
+const mayLock =
+  (id: string): AccessCheck =>
+  (access, actor) => {
+    if (!hasPermission(actor.role, 'price-book-lock'))
+      throw new ForbiddenException(DENIED_MESSAGES['price-book-lock']);
+    mayOpen(id)(access, actor);
+  };
+
+/**
+ * A locked book can't be edited, activated, deactivated, duplicated, deleted or re-imported by
+ * anyone until it is unlocked (409). Checked after access, so a book outside someone's access
+ * still answers "not found" whether it is locked or not.
+ */
+function refuseIfLocked(books: readonly PriceBook[], id: string): void {
+  const reason = lockedReason(books.find((b) => b.id.toUpperCase() === id.trim().toUpperCase()));
+  if (reason) throw new ConflictException(reason);
+}
 
 /** What the log says when a price book action is refused. */
 interface Refused {
@@ -153,6 +182,7 @@ export class PricingService {
       { action: 'price-book.edited', targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
       ({ books }) => {
+        refuseIfLocked(books, id);
         const stored = books.find((b) => b.id === id);
         if (stored && expectedUpdatedAt !== undefined && stored.updatedAt !== expectedUpdatedAt)
           throw new ConflictException(
@@ -181,6 +211,7 @@ export class PricingService {
       { action: 'price-book.duplicated', targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
       ({ books }) => {
+        refuseIfLocked(books, id);
         const result = duplicatePriceBook(books, id, actor.displayName, new Date());
         return result.ok ? { ok: true, value: { ...result.value, extra: null } } : result;
       },
@@ -216,6 +247,7 @@ export class PricingService {
       { action, targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
       ({ books }) => {
+        refuseIfLocked(books, id);
         const result = setPriceBookActive(books, id, active, actor.displayName, new Date());
         if (!result.ok) return result;
         const changed = result.value.find((b) => b.id === id) as PriceBook;
@@ -237,12 +269,49 @@ export class PricingService {
     return { book: book as PriceBook, pricing };
   }
 
+  /**
+   * Locks or unlocks a book. Only the lock changes: an active promo stays active, so the
+   * calculator keeps applying its prices and Support.
+   */
+  async setLocked(
+    actor: UserAccount,
+    id: string,
+    locked: boolean,
+  ): Promise<PriceBookWriteResponse> {
+    const action = locked ? 'price-book.locked' : 'price-book.unlocked';
+    const { book, pricing } = await this.write(
+      actor,
+      { action, targets: [id], summary: `Price book ${id}` },
+      mayLock(id),
+      ({ books }) => {
+        const result = setPriceBookLocked(books, id, locked, actor.displayName, new Date());
+        if (!result.ok) return result;
+        const changed = result.value.find((b) => b.id === id) as PriceBook;
+        return { ok: true, value: { books: result.value, book: changed, extra: null } };
+      },
+      (before, changed) => {
+        const old = before.find((b) => b.id === id)!;
+        return [
+          {
+            action,
+            targets: [id],
+            summary: bookLabel(changed!),
+            changes: describeLock(old, changed!),
+            details: { status: changed!.active ? 'Active' : 'Inactive' },
+          },
+        ];
+      },
+    );
+    return { book: book as PriceBook, pricing };
+  }
+
   async remove(actor: UserAccount, id: string): Promise<PricingSnapshot> {
     const { pricing } = await this.write(
       actor,
       { action: 'price-book.deleted', targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
       ({ books }) => {
+        refuseIfLocked(books, id);
         const result = deletePriceBook(books, id);
         return result.ok
           ? { ok: true, value: { books: result.value, book: null, extra: null } }
@@ -279,6 +348,7 @@ export class PricingService {
       },
       mayImport,
       ({ books }) => {
+        refuseIfLocked(books, parsed.priceId);
         const applied = applyZenposPriceBook(
           books,
           parsed,
@@ -340,7 +410,7 @@ export class PricingService {
       return await this.prisma.$transaction(async (tx) => {
         await lock(tx, PRICING_LOCK);
         let current = (await this.accounts.findById(actor.id, tx)) ?? actor;
-        check(priceBookAccess(current));
+        check(priceBookAccess(current), current);
         const before = await this.pricing.load(tx);
         const result = change(before);
         if (!result.ok) throw new BadRequestException(result.error);

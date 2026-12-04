@@ -8,6 +8,11 @@ export interface SavePriceBookRequest {
   expectedUpdatedAt?: string;
 }
 
+/** PATCH /api/price-books/:id/lock: true locks the book, false unlocks it. */
+export interface SetLockedRequest {
+  locked: boolean;
+}
+
 export interface PriceBookWriteResponse {
   book: PriceBook;
   pricing: PricingSnapshot;
