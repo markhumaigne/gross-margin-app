@@ -25,7 +25,7 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
    npm run db:seed -w backend
    ```
 
-   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
+   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
 
 ### Test database
 
@@ -132,6 +132,7 @@ These passwords are public (they are in this README and the source). Before real
 | Bank rate calculator (`/calculator`, incl. product sections) | ✓     | ✓               | –            | –                           |
 | Price books (`/price-books`)                                 | all   | –               | all          | only their access           |
 | Import ZenPOS price books                                    | ✓     | –               | ✓            | –                           |
+| Lock and unlock price books                                  | ✓     | –               | ✓            | –                           |
 | User accounts (`/users`)                                     | all   | –               | their team   | –                           |
 | Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
@@ -148,7 +149,19 @@ The **Product Head** manages the product side. On **User accounts** they see onl
 
 Admins can do all of this for any account, and **Transfer Product Head** when the Product Head changes.
 
-A Product Manager or Product Assistant sees only the price books in their access: every book of a granted type, plus each granted Price ID. Within that access they can add and remove products, change Support, activate, deactivate, duplicate and delete. They can create a new price book only in a type they were granted. A book they create or duplicate is added to their access. Everything else is hidden from the list, search and direct links, and the API answers "Price book not found." for it, the same as for a Price ID that doesn't exist. Access is read again on every request, so a change applies on the person's next action. Deleting a price book removes every grant to it, so a Price ID used again later never inherits old access. These limits apply to managing price books only: the calculator still matches sales against every price book.
+A Product Manager or Product Assistant sees only the price books in their access: every book of a granted type, plus each granted Price ID. Within that access they can add and remove products, change Support, activate, deactivate, duplicate and delete. They can create a new price book only in a type they were granted. A book they create or duplicate is added to their access. Everything else is hidden from the list, search and direct links, and the API answers "Price book not found." for it, the same as for a Price ID that doesn't exist. Access is read again on every request, so a change applies on the person's next action. Deleting a price book removes every grant to it, so a Price ID used again later never inherits old access. These limits apply to managing price books only: the calculator still matches sales against every price book. A book the Product Head has locked can't be changed by anyone (see **Locking a price book**).
+
+### Locking a price book
+
+Once a promo has been checked, for example after a Product Manager or Product Assistant has entered its Support, the Product Head (or an Admin) clicks **Lock** on its row in **Price books** or on the price book itself. Any Price ID type can be locked: PL, PS or PI.
+
+While a price book is locked:
+
+- **nobody can change it**, the Product Head and Admins included: not its details or prices, not its products, not its Supplier Support. It can't be activated, deactivated, duplicated, deleted or updated by a ZenPOS import either. The screens disable those controls, and the API refuses the request with **409** "Price book PS000015 is locked by … Ask the Product Head or an Admin to unlock it first.";
+- **it stays as it was**: an active promo stays active, and the calculator keeps applying its prices and Support. Locking doesn't change **Last updated**;
+- the list and the price book show **Locked**, with who locked it and when.
+
+Only the Product Head and Admins see **Unlock**. Unlocking makes the price book and its Support editable again, and it can be locked again whenever needed, for example after fixing a Support amount. Product Managers and Product Assistants can't lock or unlock, even the books in their access: the API answers **403** (`PATCH /api/price-books/:id/lock`).
 
 ### Moving Product Team accounts
 
@@ -184,10 +197,10 @@ What is logged:
 | Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                                                                                                |
 | Accounts     | Created an account, changed a role, transferred the Accounting Head or Product Head role, activated, deactivated or resigned an account, changed a name, reset a password (never the password itself), changed price book access (with each Price ID granted or revoked as a record) |
 | Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration                                                                                |
-| Price books  | Created, edited, duplicated, imported, activated, deactivated or deleted a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                                                                     |
+| Price books  | Created, edited, duplicated, imported, activated, deactivated, deleted, locked or unlocked a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                                                   |
 | Activity log | Exported the activity log                                                                                                                                                                                                                                                            |
 
-Refused actions (a business rule, a stale save, no permission, a wrong password) are logged with the reason. The log keeps file names and totals, never the sales rows themselves.
+Refused actions (a business rule, a locked price book, a stale save, no permission, a wrong password) are logged with the reason. The log keeps file names and totals, never the sales rows themselves.
 
 Rules:
 
