@@ -132,10 +132,22 @@
                 From {{ book.effectiveDate | date: 'MMM d, y' }}
               }
             </td>
-            <td>
+            <td class="status-cell">
               <span class="status-pill" [class.warning]="!book.active">{{
                 book.active ? 'Active' : 'Inactive'
               }}</span>
+              @if (isLocked(book)) {
+                <span class="status-pill locked"
+                  ><svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg
+                  >Locked</span
+                >
+                <small class="updated-by"
+                  >by {{ book.lockedBy }},
+                  {{ book.lockedAt | date: 'MMM d, y, h:mm a' : '+0800' }}</small
+                >
+              }
             </td>
             <td class="nowrap">
               {{ book.updatedAt | date: 'MMM d, y, h:mm a' : '+0800' }}
@@ -147,16 +159,24 @@
                 [routerLink]="['/price-books', book.id]"
                 [attr.aria-label]="'View ' + book.id"
                 >View</a
-              ><a
-                mat-button
-                [routerLink]="['/price-books', book.id, 'edit']"
-                [attr.aria-label]="'Edit ' + book.id"
-                >Edit</a
-              ><button
+              >
+              @if (isLocked(book)) {
+                <button mat-button type="button" disabled [attr.aria-label]="'Edit ' + book.id">
+                  Edit
+                </button>
+              } @else {
+                <a
+                  mat-button
+                  [routerLink]="['/price-books', book.id, 'edit']"
+                  [attr.aria-label]="'Edit ' + book.id"
+                  >Edit</a
+                >
+              }
+              <button
                 mat-button
                 type="button"
                 [attr.aria-label]="'Duplicate ' + book.id"
-                [disabled]="busy()"
+                [disabled]="busy() || isLocked(book)"
                 (click)="duplicate(book)"
               >
                 Duplicate</button
@@ -164,7 +184,7 @@
                 mat-button
                 type="button"
                 [attr.aria-label]="(book.active ? 'Deactivate ' : 'Activate ') + book.id"
-                [disabled]="busy()"
+                [disabled]="busy() || isLocked(book)"
                 (click)="toggle(book)"
               >
                 {{ book.active ? 'Deactivate' : 'Activate' }}</button
@@ -173,11 +193,22 @@
                 type="button"
                 class="danger-action"
                 [attr.aria-label]="'Delete ' + book.id"
-                [disabled]="busy()"
+                [disabled]="busy() || isLocked(book)"
                 (click)="remove(book)"
               >
                 Delete
               </button>
+              @if (access().canLock) {
+                <button
+                  mat-button
+                  type="button"
+                  [attr.aria-label]="(isLocked(book) ? 'Unlock ' : 'Lock ') + book.id"
+                  [disabled]="busy()"
+                  (click)="toggleLock(book)"
+                >
+                  {{ isLocked(book) ? 'Unlock' : 'Lock' }}
+                </button>
+              }
             </td>
           </tr>
         } @empty {

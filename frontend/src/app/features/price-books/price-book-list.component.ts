@@ -8,9 +8,11 @@ import { downloadSamplePriceBook } from './sample-price-book-file';
 import { formatImportSummary } from '../../../../../shared/price-books/price-book-import';
 import {
   filterPriceBooks,
+  isLocked,
   PriceBook,
   StatusFilter,
 } from '../../../../../shared/price-books/price-books';
+import { lockNotice } from './lock-notice';
 
 @Component({
   selector: 'app-price-book-list',
@@ -40,6 +42,7 @@ export class PriceBookListComponent implements OnInit {
   readonly failedLines = signal<string[]>([]);
   readonly importing = signal(false);
   readonly busy = signal(false);
+  readonly isLocked = isLocked;
 
   async importFiles(event: Event) {
     const input = event.target as HTMLInputElement;
@@ -106,6 +109,19 @@ export class PriceBookListComponent implements OnInit {
     }
     if (result.ok) this.show(`${book.id} ${result.value.active ? 'activated' : 'deactivated'}.`);
     else this.show(result.error, true);
+  }
+
+  async toggleLock(book: PriceBook) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    let result;
+    try {
+      result = await this.service.setLocked(book.id, !isLocked(book));
+    } finally {
+      this.busy.set(false);
+    }
+    if (!result.ok) return this.show(result.error, true);
+    this.show(lockNotice(result.value));
   }
 
   async remove(book: PriceBook) {

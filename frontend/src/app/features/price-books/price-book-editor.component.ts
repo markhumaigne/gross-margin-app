@@ -15,6 +15,7 @@ import {
   draftFromBook,
   emptyDraft,
   filterEntries,
+  isLocked,
   nextPriceBookId,
   isSupportBook,
   normalizePriceId,
@@ -35,6 +36,7 @@ import {
   validateSupportDraft,
 } from '../../../../../shared/price-books/support';
 import { ProductPickerComponent } from './product-picker.component';
+import { lockNotice } from './lock-notice';
 
 type Mode = 'create' | 'edit' | 'view';
 type HeaderField = 'id' | 'name' | 'description' | 'effectiveDate' | 'expirationDate';
@@ -106,11 +108,15 @@ export class PriceBookEditorComponent {
     return errors;
   });
   readonly shownErrors = computed(() => (this.attempted() ? this.errors() : NO_ERRORS));
-  readonly editable = computed(() => this.mode() !== 'view');
+  /** A locked book can't be changed by anyone; even its edit page only shows it. */
+  readonly locked = computed(() => this.mode() !== 'create' && isLocked(this.book()));
+  /** The Product Head and Admins lock and unlock; the API refuses everyone else. */
+  readonly canLock = computed(() => this.service.access().canLock);
+  readonly editable = computed(() => this.mode() !== 'view' && !this.locked());
   readonly title = computed(() =>
     this.mode() === 'create'
       ? 'New price book'
-      : this.mode() === 'edit'
+      : this.editable()
         ? 'Edit price book'
         : (this.book()?.name ?? 'Price book'),
   );
@@ -193,6 +199,14 @@ export class PriceBookEditorComponent {
     effect(() => {
       if (this.loaded()) untracked(() => this.open());
     });
+    // Locked while it was open for editing (seen on the next load): show the stored book again,
+    // since unsaved changes could not be saved anyway.
+    effect(() => {
+      if (this.locked() && this.mode() === 'edit')
+        untracked(() => {
+          if (this.opened) this.load();
+        });
+    });
   }
 
   /** Opens the requested book once price books are loaded (once per route). */
@@ -210,6 +224,7 @@ export class PriceBookEditorComponent {
    */
   openRow(productId: string, event: Event) {
     if ((event.target as HTMLElement).closest('input, select, textarea, button, a')) return;
+    if (this.locked()) return;
     if (this.mode() === 'view') {
       if (!this.bookId()) return;
       void this.router.navigate(['/price-books', this.bookId(), 'edit'], {
@@ -378,6 +393,22 @@ export class PriceBookEditorComponent {
     this.load();
     this.error.set('');
     this.notice.set(`${book.id} ${result.value.active ? 'activated' : 'deactivated'}.`);
+  }
+
+  async toggleLock() {
+    const book = this.book();
+    if (!book || this.busy()) return;
+    this.busy.set(true);
+    let result;
+    try {
+      result = await this.service.setLocked(book.id, !isLocked(book));
+    } finally {
+      this.busy.set(false);
+    }
+    if (!result.ok) return this.error.set(result.error);
+    this.load();
+    this.error.set('');
+    this.notice.set(lockNotice(result.value));
   }
 
   entryLabel(field: string, entry: PriceBookEntryDraft) {
