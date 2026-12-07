@@ -6,7 +6,12 @@ export type Role =
  */
 export type AssignableRole = Exclude<Role, 'accounting-head' | 'product-head'>;
 export type Permission =
-  'calculator' | 'price-books' | 'price-book-import' | 'price-book-lock' | 'users';
+  | 'calculator'
+  | 'price-books'
+  | 'price-book-import'
+  | 'price-book-lock'
+  | 'price-book-archive'
+  | 'users';
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Admin',
@@ -19,11 +24,25 @@ export const ROLE_LABELS: Record<Role, string> = {
 /**
  * `users` opens User accounts; which accounts and actions each role gets there comes from
  * `manageableRoles` in user-accounts.ts. `price-book-lock` locks and unlocks price books.
+ * `price-book-archive` archives, restores and deletes them, and shows archived books.
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  admin: ['calculator', 'price-books', 'price-book-import', 'price-book-lock', 'users'],
+  admin: [
+    'calculator',
+    'price-books',
+    'price-book-import',
+    'price-book-lock',
+    'price-book-archive',
+    'users',
+  ],
   'accounting-head': ['calculator'],
-  'product-head': ['price-books', 'price-book-import', 'price-book-lock', 'users'],
+  'product-head': [
+    'price-books',
+    'price-book-import',
+    'price-book-lock',
+    'price-book-archive',
+    'users',
+  ],
   'product-manager': ['price-books'],
   'product-assistant': ['price-books'],
 };

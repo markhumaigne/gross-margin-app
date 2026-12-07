@@ -13,6 +13,11 @@ export interface SetLockedRequest {
   locked: boolean;
 }
 
+/** PATCH /api/price-books/:id/archive: true archives the book, false restores it. */
+export interface SetArchivedRequest {
+  archived: boolean;
+}
+
 export interface PriceBookWriteResponse {
   book: PriceBook;
   pricing: PricingSnapshot;

@@ -63,9 +63,13 @@ model PriceBookGrant {
 }
 
 /// id is the POS Price ID (PL/PS/PI + 6 digits, CHECK in the migration).
-/// Names are unique case-insensitively (expression index in the migration).
+/// Names are unique case-insensitively among books that aren't archived (partial expression
+/// index in the migration).
 /// A locked book (issue #12) has locked_at and locked_by both set, or both null while unlocked
 /// (CHECK in the migration); the API refuses every change to it until it is unlocked.
+/// An archived book (issue #14) has archived_at and archived_by both set, or both null (CHECK in
+/// the migration). It is never locked at the same time (CHECK), and it can only be restored or
+/// deleted.
 model PriceBook {
   id             String           @id
   name           String
@@ -79,6 +83,10 @@ model PriceBook {
   lockedAt       DateTime?        @map("locked_at") @db.Timestamptz(3)
   /// Who locked it: their name at the time, like updated_by.
   lockedBy       String?          @map("locked_by")
+  /// When the Product Head or an Admin archived the book.
+  archivedAt     DateTime?        @map("archived_at") @db.Timestamptz(3)
+  /// Who archived it: their name at the time, like updated_by.
+  archivedBy     String?          @map("archived_by")
   entries        PriceBookEntry[]
   grants         PriceBookGrant[]
 

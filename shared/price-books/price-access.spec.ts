@@ -8,6 +8,7 @@ import {
   pricingAccess,
   validateAccess,
   visiblePriceBooks,
+  booksVisibleTo,
 } from './price-access';
 import { emptyDraft, PriceIdPrefix, savePriceBook } from './price-books';
 import { emptyManualProduct } from './manual-products';
@@ -63,15 +64,17 @@ test('pricingAccess tells the screens what the viewer may do', () => {
     ...all,
     canImport: true,
     canLock: true,
+    canArchive: true,
   });
   assert.deepEqual(pricingAccess({ role: 'product-head', access: null }), {
     ...all,
     canImport: true,
     canLock: true,
+    canArchive: true,
   });
   assert.deepEqual(
     pricingAccess({ role: 'product-manager', access: { types: ['PL'], priceIds: [] } }),
-    { all: false, createTypes: ['PL'], canImport: false, canLock: false },
+    { all: false, createTypes: ['PL'], canImport: false, canLock: false, canArchive: false },
   );
 });
 
@@ -152,4 +155,34 @@ test('an automatic Price ID uses the chosen type', () => {
     ),
   );
   assert.equal(plain.book.id, 'PL000035');
+});
+
+test('only the Product Head and Admins may archive, restore and delete price books', () => {
+  const grant = { types: ['PS', 'PI', 'PL'] as PriceIdPrefix[], priceIds: ['PS000015'] };
+  for (const role of ['admin', 'product-head'] as const)
+    assert.equal(pricingAccess({ role, access: null }).canArchive, true, role);
+  for (const role of ['product-manager', 'product-assistant'] as const)
+    assert.equal(pricingAccess({ role, access: grant }).canArchive, false, role);
+  assert.equal(pricingAccess({ role: 'accounting-head', access: null }).canArchive, false);
+});
+
+test('archived books go only to the Product Head and Admins', () => {
+  const books = SEED_PRICE_BOOKS.map((b) =>
+    b.id === 'PL000030' ? { ...b, archivedAt: '2026-11-17T00:00:00.000Z', archivedBy: 'Head' } : b,
+  );
+  const ids = (role: Parameters<typeof booksVisibleTo>[0]['role'], access = null) =>
+    booksVisibleTo({ role, access }, books).map((b) => b.id);
+  assert.deepEqual(ids('admin'), ['PL000013', 'PL000030', 'PL000034']);
+  assert.deepEqual(ids('product-head'), ['PL000013', 'PL000030', 'PL000034']);
+  // The calculator ignores archived books, so the Accounting Head doesn't need them.
+  assert.deepEqual(ids('accounting-head'), ['PL000013', 'PL000034']);
+  // Granted every PL book, or that Price ID itself: still not sent.
+  for (const access of [
+    { types: ['PL'] as PriceIdPrefix[], priceIds: [] },
+    { types: [] as PriceIdPrefix[], priceIds: ['PL000030'] },
+  ])
+    assert.deepEqual(
+      booksVisibleTo({ role: 'product-manager', access }, books).map((b) => b.id),
+      access.types.length ? ['PL000013', 'PL000034'] : [],
+    );
 });

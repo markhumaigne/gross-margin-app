@@ -3,6 +3,7 @@ import { test } from '../../../shared/testing/harness';
 import {
   bookSnapshot,
   describeAccountChanges,
+  describeArchive,
   describeBookEdit,
   describeImport,
   peso,
@@ -54,6 +55,8 @@ const book = (values: Partial<PriceBook> = {}): PriceBook => ({
   updatedBy: 'Demo Product Lead',
   lockedAt: null,
   lockedBy: null,
+  archivedAt: null,
+  archivedBy: null,
   ...values,
 });
 
@@ -135,6 +138,24 @@ test('a created book lists every value, a deleted book keeps a copy of them', ()
   const deleted = bookSnapshot(book(), 'before');
   assert.ok(deleted.every((c) => c.after === null));
   assert.equal(describeImport(undefined, book()).length, created.length);
+});
+
+test('an archive and a restore record the archive, who did it and a changed name', () => {
+  const archived = book({ archivedAt: '2026-12-07T02:00:00.000Z', archivedBy: 'Demo Head' });
+  assert.deepEqual(describeArchive(book(), archived), [
+    { field: 'Archive', before: 'Not archived', after: 'Archived' },
+    { field: 'Archived by', before: null, after: 'Demo Head' },
+  ]);
+  assert.deepEqual(describeArchive(archived, book()), [
+    { field: 'Archive', before: 'Archived', after: 'Not archived' },
+    { field: 'Archived by', before: 'Demo Head', after: null },
+  ]);
+  // Restored under a new name because another book took the old one.
+  assert.deepEqual(describeArchive(archived, book({ name: 'Holiday Promo (PS000015)' })), [
+    { field: 'Archive', before: 'Archived', after: 'Not archived' },
+    { field: 'Archived by', before: 'Demo Head', after: null },
+    { field: 'Name', before: 'Holiday Promo', after: 'Holiday Promo (PS000015)' },
+  ]);
 });
 
 test('account changes record name, role and status as they were and are', () => {

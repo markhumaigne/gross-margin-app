@@ -28,6 +28,14 @@ export interface PriceBook {
   lockedAt: string | null;
   /** The name of whoever locked it, as it was then; null while unlocked. */
   lockedBy: string | null;
+  /**
+   * When the Product Head or an Admin archived the book (ISO 8601), or null while it is in the
+   * list. An archived book is kept with everything in it, but the list shows it only under
+   * Archived, the calculator ignores it, and it can't change until it is restored.
+   */
+  archivedAt: string | null;
+  /** The name of whoever archived it, as it was then; null while not archived. */
+  archivedBy: string | null;
 }
 
 export interface PriceBookDraft {
@@ -53,7 +61,8 @@ export interface PriceBookErrors {
   form: string[];
 }
 
-export type StatusFilter = 'all' | 'active' | 'inactive';
+/** All, Active and Inactive leave archived books out; Archived shows only them. */
+export type StatusFilter = 'all' | 'active' | 'inactive' | 'archived';
 
 const NOT_FOUND = 'Price book not found.';
 
@@ -79,6 +88,31 @@ export function normalizePriceId(value: unknown): string {
   return String(value).trim().toUpperCase();
 }
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export const MAX_NAME_LENGTH = 80;
+
+export function isArchived(book: Pick<PriceBook, 'archivedAt'> | null | undefined): boolean {
+  return !!book?.archivedAt;
+}
+
+/**
+ * Whether another book in the list already has this name. Archived books free up their names, so
+ * they don't count.
+ */
+function nameTaken(books: readonly PriceBook[], name: string, exceptId: string | null): boolean {
+  return books.some((b) => b.id !== exceptId && !isArchived(b) && sameName(b.name, name));
+}
+
+/**
+ * The name a book can have: `name` itself, or with its Price ID added, as in
+ * "Christmas Promo (PS000015)", when another book in the list has it. Trimmed to fit 80 characters.
+ */
+export function freeName(books: readonly PriceBook[], name: string, id: string): string {
+  const base = name.slice(0, MAX_NAME_LENGTH);
+  if (!nameTaken(books, base, id)) return base;
+  const suffix = ` (${id})`;
+  return base.slice(0, MAX_NAME_LENGTH - suffix.length) + suffix;
+}
 
 export function emptyDraft(today: string): PriceBookDraft {
   return {
@@ -117,13 +151,16 @@ export function validatePriceBook(
     const id = normalizePriceId(draft.id);
     if (!PRICE_ID_PATTERN.test(id))
       errors.id = 'Price ID must be PL, PS or PI followed by 6 digits (e.g. PL000123).';
-    else if (books.some((b) => b.id.toUpperCase() === id))
-      errors.id = `Price ID ${id} is already used.`;
+    else {
+      const taken = books.find((b) => b.id.toUpperCase() === id);
+      if (taken)
+        errors.id = isArchived(taken) ? archivedPriceIdMessage(id) : priceIdUsedMessage(id);
+    }
   }
   const name = draft.name.trim();
   if (!name) errors.name = 'Price book name is required.';
-  else if (name.length > 80) errors.name = 'Name must be 80 characters or fewer.';
-  else if (books.some((b) => b.id !== editingId && sameName(b.name, name)))
+  else if (name.length > MAX_NAME_LENGTH) errors.name = 'Name must be 80 characters or fewer.';
+  else if (nameTaken(books, name, editingId))
     errors.name = `A price book named "${name}" already exists.`;
 
   const effectiveValid = isIsoDate(draft.effectiveDate);
@@ -147,6 +184,18 @@ export function validatePriceBook(
     if (entryErrors.length) errors.entries[entry.productId] = entryErrors;
   }
   return errors;
+}
+
+export function priceIdUsedMessage(id: string): string {
+  return `Price ID ${id} is already used.`;
+}
+
+/**
+ * Why a new or imported book can't take this Price ID. An archived book keeps its Price ID, so the
+ * calculator never confuses old sales with a new promo.
+ */
+export function archivedPriceIdMessage(id: string): string {
+  return `Price ID ${id} is archived. Restore it, or delete it for good, before using it again.`;
 }
 
 export function hasErrors(errors: PriceBookErrors): boolean {
@@ -208,9 +257,11 @@ export function savePriceBook(
       .map((e) => (isSupportBook(id) ? e : withoutSupport(e))),
     updatedAt: now.toISOString(),
     updatedBy: actor,
-    // Saving never locks or unlocks; only setPriceBookLocked does.
+    // Saving never locks, unlocks, archives or restores; only their own functions do.
     lockedAt: stored?.lockedAt ?? null,
     lockedBy: stored?.lockedBy ?? null,
+    archivedAt: stored?.archivedAt ?? null,
+    archivedBy: stored?.archivedBy ?? null,
   };
   const next =
     editingId === null ? [...books, book] : books.map((b) => (b.id === editingId ? book : b));
@@ -226,8 +277,8 @@ function copyName(books: readonly PriceBook[], name: string): string {
   for (let n = 1; ; n++) {
     // Trim the base so the copy still fits the 80-character name limit.
     const suffix = ` (copy${n === 1 ? '' : ' ' + n})`;
-    const candidate = name.slice(0, 80 - suffix.length) + suffix;
-    if (!books.some((b) => sameName(b.name, candidate))) return candidate;
+    const candidate = name.slice(0, MAX_NAME_LENGTH - suffix.length) + suffix;
+    if (!nameTaken(books, candidate, null)) return candidate;
   }
 }
 
@@ -251,6 +302,8 @@ export function duplicatePriceBook(
     updatedBy: actor,
     lockedAt: null,
     lockedBy: null,
+    archivedAt: null,
+    archivedBy: null,
   };
   return ok({ books: [...books, book], book });
 }
@@ -323,6 +376,53 @@ export function setPriceBookLocked(
   );
 }
 
+/**
+ * Why a change to this book is refused while it is archived, or null if it isn't archived. An
+ * archived book can't be edited, activated, deactivated, duplicated or locked; it can only be
+ * restored or deleted for good.
+ */
+export function archivedReason(
+  book: Pick<PriceBook, 'id' | 'archivedAt'> | null | undefined,
+): string | null {
+  if (!book || !isArchived(book)) return null;
+  return `Price book ${book.id} is archived. Restore it first.`;
+}
+
+/**
+ * Archives one book (a soft delete), recording who did it and when. Everything else stays as it
+ * is, "Last updated" included, so restoring brings the book back exactly as it was.
+ */
+export function archivePriceBook(
+  books: readonly PriceBook[],
+  id: string,
+  actor: string,
+  now: Date,
+): Result<PriceBook[]> {
+  const book = books.find((b) => b.id === id);
+  if (!book) return fail(NOT_FOUND);
+  if (isArchived(book)) return fail(`Price book ${id} is already archived.`);
+  return ok(
+    books.map((b) =>
+      b.id === id ? { ...b, archivedAt: now.toISOString(), archivedBy: actor } : b,
+    ),
+  );
+}
+
+/**
+ * Restores an archived book with the status, products, prices and Support it had. If another
+ * book took its name while it was archived, its Price ID is added to the name, the same way a
+ * ZenPOS import handles a name that is taken.
+ */
+export function restorePriceBook(books: readonly PriceBook[], id: string): Result<PriceBook[]> {
+  const book = books.find((b) => b.id === id);
+  if (!book) return fail(NOT_FOUND);
+  if (!isArchived(book)) return fail(`Price book ${id} is not archived.`);
+  const name = freeName(books, book.name, id);
+  return ok(
+    books.map((b) => (b.id === id ? { ...b, name, archivedAt: null, archivedBy: null } : b)),
+  );
+}
+
 export function filterPriceBooks(
   books: readonly PriceBook[],
   query: string,
@@ -330,7 +430,8 @@ export function filterPriceBooks(
 ): PriceBook[] {
   const q = query.trim().toLowerCase();
   return books
-    .filter((b) => status === 'all' || b.active === (status === 'active'))
+    .filter((b) => isArchived(b) === (status === 'archived'))
+    .filter((b) => status === 'all' || status === 'archived' || b.active === (status === 'active'))
     .filter(
       (b) =>
         !q ||
@@ -361,10 +462,12 @@ export function filterEntries<T extends { productId: string; manual: { name: str
 /**
  * Supplier Support sent with Calculate: every PS book (active or not, because sales made under an
  * ended promotion still earn support) and each of its products that has Support, in ₱ per unit.
+ * Archived books are left out: a promo is archived because it was wrong or is over, so its
+ * Support isn't claimed.
  */
 export function supportList(books: readonly PriceBook[]): PriceSupport[] {
   return books
-    .filter((b) => isSupportBook(b.id))
+    .filter((b) => isSupportBook(b.id) && !isArchived(b))
     .flatMap((b) =>
       b.entries.flatMap((e) =>
         e.support === undefined

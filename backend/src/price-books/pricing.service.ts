@@ -13,24 +13,30 @@ import type {
 import type { ActivityAction } from '../../../shared/activity/activity';
 import { todayInManila } from '../../../shared/common/dates';
 import {
+  booksVisibleTo,
   canOpenPriceBook,
   creatableTypes,
   PriceBookAccess,
   priceBookAccess,
   pricingAccess,
-  visiblePriceBooks,
 } from '../../../shared/price-books/price-access';
 import { applyZenposPriceBook } from '../../../shared/price-books/price-book-import';
 import {
+  archivedPriceIdMessage,
+  archivedReason,
+  archivePriceBook,
   deletePriceBook,
   duplicatePriceBook,
+  isArchived,
   lockedReason,
   normalizePriceId,
   PRICE_ID_PATTERN,
   PriceBook,
   PriceBookDraft,
   priceIdPrefix,
+  priceIdUsedMessage,
   PricingSnapshot,
+  restorePriceBook,
   savePriceBook,
   setPriceBookActive,
   setPriceBookLocked,
@@ -45,6 +51,7 @@ import {
   bookLabel,
   bookSnapshot,
   count,
+  describeArchive,
   describeBookEdit,
   describeImport,
   describeLock,
@@ -104,12 +111,52 @@ const mayLock =
   };
 
 /**
+ * Archiving, restoring and deleting are for the Product Head and Admins (route permission).
+ * Checked again here so a role changed while the request was on its way still applies.
+ */
+const mayArchive =
+  (id: string): AccessCheck =>
+  (access, actor) => {
+    if (!mayArchiveBooks(actor))
+      throw new ForbiddenException(DENIED_MESSAGES['price-book-archive']);
+    mayOpen(id)(access, actor);
+  };
+
+const mayArchiveBooks = (actor: UserAccount): boolean =>
+  hasPermission(actor.role, 'price-book-archive');
+
+const findBook = (books: readonly PriceBook[], id: string): PriceBook | undefined =>
+  books.find((b) => b.id.toUpperCase() === id.trim().toUpperCase());
+
+/**
+ * An archived book can't be edited, activated, deactivated, duplicated or locked until it is
+ * restored (409). To anyone who can't see archived books (Product Managers and Product
+ * Assistants), it answers "not found" like a book that does not exist.
+ */
+function refuseIfArchived(books: readonly PriceBook[], id: string, actor: UserAccount): void {
+  const reason = archivedReason(findBook(books, id));
+  if (!reason) return;
+  if (!mayArchiveBooks(actor)) throw new NotFoundException(NOT_FOUND);
+  throw new ConflictException(reason);
+}
+
+/**
+ * A new or imported book can't take an archived book's Price ID. The Product Head and Admins are
+ * told it is archived; anyone else is told it is used, as for any Price ID they can't see.
+ */
+function refuseArchivedPriceId(books: readonly PriceBook[], id: string, actor: UserAccount): void {
+  if (!isArchived(findBook(books, id))) return;
+  if (!mayArchiveBooks(actor)) throw new BadRequestException(priceIdUsedMessage(id));
+  throw new ConflictException(archivedPriceIdMessage(id));
+}
+
+/**
  * A locked book can't be edited, activated, deactivated, duplicated, deleted or re-imported by
  * anyone until it is unlocked (409). Checked after access, so a book outside someone's access
  * still answers "not found" whether it is locked or not.
  */
 function refuseIfLocked(books: readonly PriceBook[], id: string): void {
-  const reason = lockedReason(books.find((b) => b.id.toUpperCase() === id.trim().toUpperCase()));
+  const reason = lockedReason(findBook(books, id));
   if (reason) throw new ConflictException(reason);
 }
 
@@ -131,14 +178,17 @@ export class PricingService {
     private readonly accounts: AccountsRepository,
   ) {}
 
-  /** The books the viewer may see (all for the calculator's roles), and what they may do. */
+  /**
+   * The books the viewer may see (all for the calculator's roles, archived ones only for the
+   * Product Head and Admins), and what they may do.
+   */
   async snapshot(viewer: UserAccount): Promise<PricingSnapshot> {
     return this.view(viewer, await this.pricing.load());
   }
 
   private view(viewer: UserAccount, snapshot: PricingSnapshot): PricingSnapshot {
     return {
-      books: visiblePriceBooks(priceBookAccess(viewer), snapshot.books),
+      books: booksVisibleTo(viewer, snapshot.books),
       access: pricingAccess(viewer),
     };
   }
@@ -153,7 +203,8 @@ export class PricingService {
         summary: [id, draft.name.trim()].filter(Boolean).join(' · ') || 'New price book',
       },
       mayCreate(draft),
-      ({ books }) => {
+      ({ books }, current) => {
+        if (id) refuseArchivedPriceId(books, id, current);
         const result = savePriceBook(books, draft, null, actor.displayName, new Date());
         return result.ok ? { ok: true, value: { ...result.value, extra: null } } : result;
       },
@@ -181,7 +232,8 @@ export class PricingService {
       actor,
       { action: 'price-book.edited', targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
-      ({ books }) => {
+      ({ books }, current) => {
+        refuseIfArchived(books, id, current);
         refuseIfLocked(books, id);
         const stored = books.find((b) => b.id === id);
         if (stored && expectedUpdatedAt !== undefined && stored.updatedAt !== expectedUpdatedAt)
@@ -210,7 +262,8 @@ export class PricingService {
       actor,
       { action: 'price-book.duplicated', targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
-      ({ books }) => {
+      ({ books }, current) => {
+        refuseIfArchived(books, id, current);
         refuseIfLocked(books, id);
         const result = duplicatePriceBook(books, id, actor.displayName, new Date());
         return result.ok ? { ok: true, value: { ...result.value, extra: null } } : result;
@@ -246,7 +299,8 @@ export class PricingService {
       actor,
       { action, targets: [id], summary: `Price book ${id}` },
       mayOpen(id),
-      ({ books }) => {
+      ({ books }, current) => {
+        refuseIfArchived(books, id, current);
         refuseIfLocked(books, id);
         const result = setPriceBookActive(books, id, active, actor.displayName, new Date());
         if (!result.ok) return result;
@@ -283,7 +337,8 @@ export class PricingService {
       actor,
       { action, targets: [id], summary: `Price book ${id}` },
       mayLock(id),
-      ({ books }) => {
+      ({ books }, current) => {
+        refuseIfArchived(books, id, current);
         const result = setPriceBookLocked(books, id, locked, actor.displayName, new Date());
         if (!result.ok) return result;
         const changed = result.value.find((b) => b.id === id) as PriceBook;
@@ -305,11 +360,53 @@ export class PricingService {
     return { book: book as PriceBook, pricing };
   }
 
+  /**
+   * Archives a book (a soft delete) or restores it. Only the archive changes, and on a restore the
+   * name if another book took it. An archived book is hidden from everyone but the Product Head and
+   * Admins, and the calculator ignores it, price and Support alike. A locked book can't be
+   * archived.
+   */
+  async setArchived(
+    actor: UserAccount,
+    id: string,
+    archived: boolean,
+  ): Promise<PriceBookWriteResponse> {
+    const action = archived ? 'price-book.archived' : 'price-book.restored';
+    const { book, pricing } = await this.write(
+      actor,
+      { action, targets: [id], summary: `Price book ${id}` },
+      mayArchive(id),
+      ({ books }) => {
+        if (archived) refuseIfLocked(books, id);
+        const result = archived
+          ? archivePriceBook(books, id, actor.displayName, new Date())
+          : restorePriceBook(books, id);
+        if (!result.ok) return result;
+        const changed = result.value.find((b) => b.id === id) as PriceBook;
+        return { ok: true, value: { books: result.value, book: changed, extra: null } };
+      },
+      (before, changed) => {
+        const old = before.find((b) => b.id === id)!;
+        return [
+          {
+            action,
+            targets: [id],
+            summary: bookLabel(changed!),
+            changes: describeArchive(old, changed!),
+            details: { status: changed!.active ? 'Active' : 'Inactive' },
+          },
+        ];
+      },
+    );
+    return { book: book as PriceBook, pricing };
+  }
+
+  /** Deletes a book for good, archived or not. Only the Product Head and Admins. */
   async remove(actor: UserAccount, id: string): Promise<PricingSnapshot> {
     const { pricing } = await this.write(
       actor,
       { action: 'price-book.deleted', targets: [id], summary: `Price book ${id}` },
-      mayOpen(id),
+      mayArchive(id),
       ({ books }) => {
         refuseIfLocked(books, id);
         const result = deletePriceBook(books, id);
@@ -349,6 +446,9 @@ export class PricingService {
       mayImport,
       ({ books }) => {
         refuseIfLocked(books, parsed.priceId);
+        // Only the Product Head and Admins import, so they are told the Price ID is archived.
+        if (isArchived(findBook(books, parsed.priceId)))
+          throw new ConflictException(archivedPriceIdMessage(parsed.priceId));
         const applied = applyZenposPriceBook(
           books,
           parsed,
@@ -402,7 +502,8 @@ export class PricingService {
     actor: UserAccount,
     refused: Refused,
     check: AccessCheck,
-    change: (snapshot: PricingSnapshot) => Change,
+    /** Given the stored books and the actor's account as read inside the transaction. */
+    change: (snapshot: PricingSnapshot, current: UserAccount) => Change,
     describe: (before: PriceBook[], book: PriceBook | null, extra: unknown) => Entry[],
     grantsNewBook = false,
   ): Promise<{ book: PriceBook | null; extra: unknown; pricing: PricingSnapshot }> {
@@ -412,7 +513,7 @@ export class PricingService {
         let current = (await this.accounts.findById(actor.id, tx)) ?? actor;
         check(priceBookAccess(current), current);
         const before = await this.pricing.load(tx);
-        const result = change(before);
+        const result = change(before, current);
         if (!result.ok) throw new BadRequestException(result.error);
         await this.pricing.write(tx, diffBooks(before.books, result.value.books));
         const entries = describe(before.books, result.value.book, result.value.extra);
