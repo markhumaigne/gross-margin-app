@@ -5,11 +5,19 @@ const row = (page: Page, id: string) =>
   page.getByRole('table', { name: 'Price books' }).getByRole('row').filter({ hasText: id });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-/** Every control that would change the book is disabled; View still works. */
-async function expectLockedRow(page: Page, id: string) {
+/**
+ * Every control that would change the book is disabled; View still works. Archive and Delete are
+ * shown to the Product Head and Admins only (issue #14).
+ */
+async function expectLockedRow(page: Page, id: string, archives = true) {
   await expect(row(page, id)).toContainText('Locked');
   await expect(row(page, id)).toContainText('by Demo Product Head');
-  for (const action of ['Edit', 'Duplicate', 'Deactivate', 'Delete'])
+  for (const action of [
+    'Edit',
+    'Duplicate',
+    'Deactivate',
+    ...(archives ? ['Archive', 'Delete'] : []),
+  ])
     await expect(button(page, `${action} ${id}`)).toBeDisabled();
   await expect(page.getByRole('link', { name: `View ${id}`, exact: true })).toBeVisible();
 }
@@ -48,7 +56,7 @@ test('the Product Head locks a promo: it stays active and nobody can change it u
 
   // The Product Assistant works on PL000013 but can neither change nor unlock it.
   await signIn(page, ...ACCOUNTS.assistant);
-  await expectLockedRow(page, 'PL000013');
+  await expectLockedRow(page, 'PL000013', false);
   await expect(button(page, 'Unlock PL000013')).toHaveCount(0);
   await page.getByRole('link', { name: 'PL000013', exact: true }).click();
   await expect(banner).toContainText('Ask the Product Head or an Admin to unlock it.');
@@ -64,11 +72,12 @@ test('the Product Head locks a promo: it stays active and nobody can change it u
       data: { active: false },
     }),
     await page.request.post('/api/price-books/PL000013/duplicate', { headers, data: {} }),
-    await page.request.delete('/api/price-books/PL000013', { headers }),
   ]) {
     expect(response.status()).toBe(409);
     expect((await response.json()).message).toBe(locked);
   }
+  // Deleting is for the Product Head and Admins only, locked or not.
+  expect((await page.request.delete('/api/price-books/PL000013', { headers })).status()).toBe(403);
   const unlock = await page.request.patch('/api/price-books/PL000013/lock', {
     headers,
     data: { locked: false },

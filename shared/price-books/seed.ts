@@ -58,6 +58,8 @@ export const SEED_PRICE_BOOKS: readonly PriceBook[] = [
     updatedBy: 'Demo Product Head',
     lockedAt: null,
     lockedBy: null,
+    archivedAt: null,
+    archivedBy: null,
   },
   {
     id: 'PL000030',
@@ -112,6 +114,8 @@ export const SEED_PRICE_BOOKS: readonly PriceBook[] = [
     updatedBy: 'Demo Product Head',
     lockedAt: null,
     lockedBy: null,
+    archivedAt: null,
+    archivedBy: null,
   },
   {
     id: 'PL000034',
@@ -166,5 +170,7 @@ export const SEED_PRICE_BOOKS: readonly PriceBook[] = [
     updatedBy: 'Demo Product Head',
     lockedAt: null,
     lockedBy: null,
+    archivedAt: null,
+    archivedBy: null,
   },
 ];

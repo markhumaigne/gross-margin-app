@@ -63,7 +63,7 @@
         <button
           mat-stroked-button
           type="button"
-          [disabled]="busy() || locked()"
+          [disabled]="busy() || frozen()"
           (click)="duplicate()"
         >
           Duplicate
@@ -71,17 +71,27 @@
         <button
           mat-stroked-button
           type="button"
-          [disabled]="busy() || locked()"
+          [disabled]="busy() || frozen()"
           (click)="toggleActive()"
         >
           {{ book()?.active ? 'Deactivate' : 'Activate' }}
         </button>
-        @if (canLock()) {
+        @if (canLock() && !archived()) {
           <button mat-stroked-button type="button" [disabled]="busy()" (click)="toggleLock()">
             {{ locked() ? 'Unlock' : 'Lock' }}
           </button>
         }
-        @if (locked()) {
+        @if (canArchive()) {
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="busy() || locked()"
+            (click)="toggleArchive()"
+          >
+            {{ archived() ? 'Restore' : 'Archive' }}
+          </button>
+        }
+        @if (frozen()) {
           <button mat-flat-button type="button" disabled>Edit</button>
         } @else {
           <a mat-flat-button [routerLink]="['/price-books', bookId(), 'edit']">Edit</a>
@@ -115,6 +125,23 @@
     </div>
   }
 
+  @if (archived() && book(); as current) {
+    <div class="lock-banner archive-banner" role="note" aria-label="Archived price book">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="2.5" y="3" width="11" height="3" rx="0.8" />
+        <path d="M3.5 6v6.5a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6M6.5 8.5h3" />
+      </svg>
+      <div>
+        <strong
+          >Archived by {{ current.archivedBy }} on
+          {{ current.archivedAt | date: 'MMM d, y, h:mm a' : '+0800' }}.</strong
+        >
+        It is hidden from the price book list, and the calculator ignores its prices and Support.
+        Its details, products, prices and Support are kept. Restore it to make changes.
+      </div>
+    </div>
+  }
+
   @if (error()) {
     <div class="page-alert error-message" role="alert">
       <strong>{{ error() }}</strong>
@@ -139,6 +166,14 @@
           <span class="status-pill" [class.warning]="!book()?.active">{{
             book()?.active ? 'Active' : 'Inactive'
           }}</span>
+          @if (archived()) {
+            <span class="status-pill archived"
+              ><svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2.5" y="3" width="11" height="3" rx="0.8" />
+                <path d="M3.5 6v6.5a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6M6.5 8.5h3" /></svg
+              >Archived</span
+            >
+          }
           @if (locked()) {
             <span class="status-pill locked"
               ><svg viewBox="0 0 16 16" aria-hidden="true">
@@ -345,9 +380,9 @@
         <tbody>
           @for (row of visibleRows(); track row.entry.productId) {
             <tr
-              [class.clickable-row]="!locked()"
-              [attr.tabindex]="locked() ? null : 0"
-              [attr.title]="locked() ? null : 'Click to edit this product'"
+              [class.clickable-row]="!frozen()"
+              [attr.tabindex]="frozen() ? null : 0"
+              [attr.title]="frozen() ? null : 'Click to edit this product'"
               [class.review-row]="row.errors.length"
               [attr.data-product]="row.entry.productId"
               (click)="openRow(row.entry.productId, $event)"

@@ -118,6 +118,8 @@ export function bookFromRow(row: PriceBookRow & { entries: PriceBookEntryRow[] }
     updatedBy: row.updatedBy,
     lockedAt: row.lockedAt === null ? null : row.lockedAt.toISOString(),
     lockedBy: row.lockedBy,
+    archivedAt: row.archivedAt === null ? null : row.archivedAt.toISOString(),
+    archivedBy: row.archivedBy,
   };
 }
 
@@ -137,6 +139,8 @@ export function bookToRows(book: PriceBook): {
       updatedBy: book.updatedBy,
       lockedAt: book.lockedAt === null ? null : new Date(book.lockedAt),
       lockedBy: book.lockedBy,
+      archivedAt: book.archivedAt === null ? null : new Date(book.archivedAt),
+      archivedBy: book.archivedBy,
     },
     entries: book.entries.map((e, position) => ({
       priceBookId: book.id,

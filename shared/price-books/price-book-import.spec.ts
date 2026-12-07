@@ -212,3 +212,13 @@ test('an import never locks or unlocks the book it updates', () => {
   assert.equal(created.lockedAt, null);
   assert.equal(created.lockedBy, null);
 });
+
+test('an import can take the name of an archived book', () => {
+  const books = SEED_PRICE_BOOKS.map((b) =>
+    b.id === 'PL000013' ? { ...b, archivedAt: '2026-11-17T00:00:00.000Z', archivedBy: 'Head' } : b,
+  );
+  const book = run(books, parsed({ name: 'standard retail 2026' })).book;
+  assert.equal(book.name, 'standard retail 2026');
+  assert.equal(book.archivedAt, null);
+  assert.equal(book.archivedBy, null);
+});

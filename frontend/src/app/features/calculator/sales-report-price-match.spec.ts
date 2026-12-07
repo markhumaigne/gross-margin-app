@@ -16,6 +16,8 @@ const book = (o: Partial<PriceBook>): PriceBook => ({
   updatedBy: '',
   lockedAt: null,
   lockedBy: null,
+  archivedAt: null,
+  archivedBy: null,
   entries: [],
   ...o,
 });

@@ -97,6 +97,21 @@ test('a locked book keeps who locked it and when through the row mapping', () =>
   assert.equal(unlocked.lockedBy, null);
 });
 
+test('an archived book keeps who archived it and when through the row mapping', () => {
+  const book: PriceBook = {
+    ...importedPsBookWithManualAndSupport(),
+    archivedAt: '2026-12-07T02:30:00.456Z',
+    archivedBy: 'Demo Product Head',
+  };
+  const rows = bookToRows(book);
+  assert.equal((rows.book.archivedAt as Date).toISOString(), book.archivedAt);
+  assert.equal(rows.book.archivedBy, 'Demo Product Head');
+  assert.deepStrictEqual(bookFromRow(asStoredRow(rows)), book);
+  const kept = bookToRows(SEED_PRICE_BOOKS[0]).book;
+  assert.equal(kept.archivedAt, null);
+  assert.equal(kept.archivedBy, null);
+});
+
 test('an entry stored without its own product details fails loudly', () => {
   const stored = asStoredRow(bookToRows(importedPsBookWithManualAndSupport())) as {
     entries: Record<string, unknown>[];

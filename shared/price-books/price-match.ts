@@ -1,4 +1,4 @@
-import { isSupportBook, normalizePriceId, PriceBook } from './price-books';
+import { isArchived, isSupportBook, normalizePriceId, PriceBook } from './price-books';
 import { priceSource } from './pricing';
 import { Support } from './support';
 
@@ -24,7 +24,8 @@ export const PRICE_MATCH_LABELS: Record<PriceMatchStatus, string> = {
  * entry's promotional price, else its updated price, else the master price recorded in the sale
  * (price books never store master prices). Validity dates are not checked: the POS applied the ID.
  * Support from a PS book still applies after the book is deactivated: sales made under its Price ID
- * still earn the supplier's support.
+ * still earn the supplier's support. An archived book is ignored completely, as if its Price ID
+ * did not exist: neither its price nor its Support applies.
  */
 export function matchPriceBook(
   books: readonly PriceBook[],
@@ -33,7 +34,7 @@ export function matchPriceBook(
   masterPrice: number | null,
 ): PriceMatch {
   const id = normalizePriceId(priceId);
-  const book = books.find((b) => b.id.toUpperCase() === id);
+  const book = books.find((b) => b.id.toUpperCase() === id && !isArchived(b));
   if (!book) return { status: 'not-found', price: null, source: null, support: null };
   const key = productId.trim().toUpperCase();
   const entry = book.entries.find((e) => e.productId.trim().toUpperCase() === key);

@@ -1,4 +1,4 @@
-import type { PriceIdPrefix } from './price-books';
+import { isArchived, PriceBook, PriceIdPrefix } from './price-books';
 import { fail, ok, Result } from '../common/result';
 import { hasPermission, isProductStaff, Role } from '../accounts/roles';
 import type { UserAccount } from '../accounts/user-accounts';
@@ -38,6 +38,8 @@ export interface PricingAccess {
   canImport: boolean;
   /** The Product Head and Admins lock and unlock price books; nobody else may. */
   canLock: boolean;
+  /** The Product Head and Admins archive, restore and delete price books, and see archived ones. */
+  canArchive: boolean;
 }
 
 type Holder = { role: Role; access: PriceAccess | null };
@@ -75,7 +77,18 @@ export function pricingAccess(user: Holder): PricingAccess {
     createTypes: creatableTypes(access),
     canImport: hasPermission(user.role, 'price-book-import'),
     canLock: hasPermission(user.role, 'price-book-lock'),
+    canArchive: hasPermission(user.role, 'price-book-archive'),
   };
+}
+
+/**
+ * The books the API sends someone: those in their access, without the archived ones unless they
+ * may archive and restore (the Product Head and Admins). Everyone else, the calculator's roles
+ * included, never gets an archived book.
+ */
+export function booksVisibleTo(user: Holder, books: readonly PriceBook[]): PriceBook[] {
+  const archived = hasPermission(user.role, 'price-book-archive');
+  return visiblePriceBooks(priceBookAccess(user), books).filter((b) => archived || !isArchived(b));
 }
 
 /** Upper-case, without duplicates; types in PRICE_TYPES order, Price IDs sorted. */

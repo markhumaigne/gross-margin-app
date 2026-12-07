@@ -64,12 +64,14 @@ test('the snapshot shows each person only the books they may work on', async () 
       createTypes: [],
       canImport: false,
       canLock: false,
+      canArchive: false,
     });
     assert.deepEqual((await pricing.snapshot(admin)).access, {
       all: true,
       createTypes: ['PS', 'PI', 'PL'],
       canImport: true,
       canLock: true,
+      canArchive: true,
     });
   } finally {
     await db.$disconnect();
@@ -91,7 +93,14 @@ test('out-of-access writes are refused as not found, change nothing and are logg
     );
     await assert.rejects(pricing.duplicate(assistant, 'PL000030'), notFound);
     await assert.rejects(pricing.setActive(assistant, 'PL000030', false), notFound);
-    await assert.rejects(pricing.remove(assistant, 'PL000030'), notFound);
+    // Deleting is only for the Product Head and Admins, whatever the book (issue #14).
+    await assert.rejects(
+      pricing.remove(assistant, 'PL000030'),
+      (e: Refusal) =>
+        e.status === 403 &&
+        e.message ===
+          'Only the Product Head or an Admin can archive, restore or delete price books.',
+    );
     const after = await db.priceBook.findUniqueOrThrow({ where: { id: 'PL000030' } });
     assert.deepEqual(after, stored);
     assert.equal(await db.priceBook.count(), 3);

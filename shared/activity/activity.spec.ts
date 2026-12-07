@@ -143,6 +143,8 @@ test('every action has a label and a group', () => {
     'price-book.deleted',
     'price-book.locked',
     'price-book.unlocked',
+    'price-book.archived',
+    'price-book.restored',
     'price-book.products-added',
     'price-book.products-removed',
     'price-book.prices-changed',

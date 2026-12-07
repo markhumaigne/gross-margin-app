@@ -109,7 +109,9 @@ test('nobody can change a locked book, the Product Head included; each refusal i
       await assert.rejects(pricing.update(actor, 'PL000013', edit, book.updatedAt), locked);
       await assert.rejects(pricing.setActive(actor, 'PL000013', false), locked);
       await assert.rejects(pricing.duplicate(actor, 'PL000013'), locked);
-      await assert.rejects(pricing.remove(actor, 'PL000013'), locked);
+      // Only the Product Head and Admins may delete at all (issue #14).
+      if (actor === head || actor === admin)
+        await assert.rejects(pricing.remove(actor, 'PL000013'), locked);
     }
     await assert.rejects(
       pricing.importBook(head, 'pl.xlsx', { ...sampleBook(), priceId: 'PL000013' }),
@@ -125,17 +127,17 @@ test('nobody can change a locked book, the Product Head included; each refusal i
     );
     assert.equal(await db.priceBook.count(), books);
     const refused = await logSince(db, since);
-    const perActor = (id: string) => [
+    const perActor = (id: string, deletes = false) => [
       ['price-book.edited', id],
       ['price-book.deactivated', id],
       ['price-book.duplicated', id],
-      ['price-book.deleted', id],
+      ...(deletes ? [['price-book.deleted', id]] : []),
     ];
     assert.deepEqual(
       refused.map((e) => [e.action, e.actorId]),
       [
-        ...perActor('u-3'),
-        ...perActor('u-1'),
+        ...perActor('u-3', true),
+        ...perActor('u-1', true),
         ...perActor('u-4'),
         ...perActor('u-5'),
         ['price-book.imported', 'u-3'],

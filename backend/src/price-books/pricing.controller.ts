@@ -16,12 +16,20 @@ import type {
   PriceBookImportResponse,
   PriceBookWriteResponse,
   SavePriceBookRequest,
+  SetArchivedRequest,
   SetLockedRequest,
 } from '../../../shared/price-books/api';
 import type { PriceBookDraft, PricingSnapshot } from '../../../shared/price-books/price-books';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
-import { activeSchema, draftSchema, importSchema, lockSchema, saveSchema } from './pricing.schemas';
+import {
+  activeSchema,
+  archiveSchema,
+  draftSchema,
+  importSchema,
+  lockSchema,
+  saveSchema,
+} from './pricing.schemas';
 import { PricingService } from './pricing.service';
 
 function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
@@ -97,7 +105,23 @@ export class PricingController {
     return this.pricing.setLocked(actor, id, parse(lockSchema, body).locked);
   }
 
+  /**
+   * Archives (a soft delete) or restores a book. Only the Product Head and Admins; everyone else
+   * is refused here (and logged by the guard).
+   */
+  @Patch('price-books/:id/archive')
+  @RequirePermission('price-book-archive')
+  setArchived(
+    @CurrentUser() actor: UserAccount,
+    @Param('id') id: string,
+    @Body() body: SetArchivedRequest,
+  ): Promise<PriceBookWriteResponse> {
+    return this.pricing.setArchived(actor, id, parse(archiveSchema, body).archived);
+  }
+
+  /** Deletes a book for good. Only the Product Head and Admins, like archiving. */
   @Delete('price-books/:id')
+  @RequirePermission('price-book-archive')
   remove(@CurrentUser() actor: UserAccount, @Param('id') id: string): Promise<PricingSnapshot> {
     return this.pricing.remove(actor, id);
   }

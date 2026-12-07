@@ -109,3 +109,55 @@ test('a lock request must say locked true or false', () =>
         .send(body)
         .expect(400);
   }));
+
+test('Product Managers and Product Assistants are refused archive, restore and delete, and it is logged', () =>
+  withApp(async (app) => {
+    const message = 'Only the Product Head or an Admin can archive, restore or delete price books.';
+    for (const role of ['product-manager', 'product-assistant'] as const) {
+      const header = authorize(app, {
+        ...productHead,
+        id: 'u-4',
+        role,
+        access: { types: ['PS', 'PI', 'PL'], priceIds: [] },
+      });
+      for (const archived of [true, false]) {
+        const recorded = captureActivity(app);
+        const response = await request(app.getHttpServer())
+          .patch('/api/price-books/PS000015/archive')
+          .set('Authorization', header)
+          .send({ archived })
+          .expect(403);
+        assert.equal(response.body.message, message);
+        assert.deepEqual(
+          recorded.map((e) => [e.action, e.result, e.targets]),
+          [
+            [
+              'auth.access-denied',
+              'refused',
+              ['PATCH /api/price-books/PS000015/archive', 'PS000015'],
+            ],
+          ],
+        );
+      }
+      const recorded = captureActivity(app);
+      const response = await request(app.getHttpServer())
+        .delete('/api/price-books/PS000015')
+        .set('Authorization', header)
+        .expect(403);
+      assert.equal(response.body.message, message);
+      assert.deepEqual(
+        recorded.map((e) => [e.action, e.result, e.targets]),
+        [['auth.access-denied', 'refused', ['DELETE /api/price-books/PS000015', 'PS000015']]],
+      );
+    }
+  }));
+
+test('an archive request must say archived true or false', () =>
+  withApp(async (app) => {
+    for (const body of [{}, { archived: 'yes' }, { archived: true, extra: 1 }])
+      await request(app.getHttpServer())
+        .patch('/api/price-books/PS000015/archive')
+        .set('Authorization', authorize(app, productHead))
+        .send(body)
+        .expect(400);
+  }));

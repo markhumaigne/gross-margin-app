@@ -13,6 +13,8 @@ export const DENIED_MESSAGES: Record<Permission, string> = {
   'price-books': 'You do not have permission to manage price books.',
   'price-book-import': 'Only the Product Head or an Admin can import price books.',
   'price-book-lock': 'Only the Product Head or an Admin can lock or unlock price books.',
+  'price-book-archive':
+    'Only the Product Head or an Admin can archive, restore or delete price books.',
   users: 'You do not have permission to manage user accounts.',
 };
 

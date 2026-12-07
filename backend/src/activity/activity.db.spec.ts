@@ -200,7 +200,7 @@ test('refused actions are logged and change nothing', async () => {
       pricing.update(product, 'PL000013', draftFromBook(stored), '2000-01-01T00:00:00.000Z'),
       (e: { status?: number }) => e.status === 409,
     );
-    await assert.rejects(pricing.remove(product, 'PL999999'));
+    await assert.rejects(pricing.remove(admin, 'PL999999'));
     const entries = await newEntries(db, since);
     assert.deepEqual(
       entries.map((e) => [e.action, e.result, e.targets, e.reason]),

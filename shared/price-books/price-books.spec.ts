@@ -20,6 +20,10 @@ import {
   setPriceBookLocked,
   supportList,
   validatePriceBook,
+  archivedReason,
+  archivePriceBook,
+  isArchived,
+  restorePriceBook,
 } from './price-books';
 import { PriceBookEntry, PriceBookEntryDraft } from './pricing';
 import { SEED_PRICE_BOOKS } from './seed';
@@ -367,6 +371,8 @@ const book = (id: string): PriceBook => ({
   updatedBy: 'x',
   lockedAt: null,
   lockedBy: null,
+  archivedAt: null,
+  archivedBy: null,
 });
 
 test('PI Price IDs are accepted and the error names all three prefixes', () => {
@@ -544,4 +550,187 @@ test('a locked PS promo keeps sending its Support to the calculator', () => {
   const locked = expectOk(setPriceBookLocked(books, ps.id, true, 'Head', later));
   assert.deepEqual(supportList(locked), supportList(books));
   assert.equal(supportList(locked).length, 1);
+});
+
+const archivedAt = '2026-11-21T01:00:00.000Z';
+const archived = (b: PriceBook): PriceBook => ({ ...b, archivedAt, archivedBy: 'Demo Head' });
+
+test('archiving records who and when and changes nothing else', () => {
+  const books = [...SEED_PRICE_BOOKS];
+  const before = books.find((b) => b.id === 'PL000030')!;
+  assert.equal(isArchived(before), false);
+  const next = expectOk(archivePriceBook(books, 'PL000030', 'Head', later));
+  const after = next.find((b) => b.id === 'PL000030')!;
+  assert.equal(isArchived(after), true);
+  assert.equal(after.archivedAt, later.toISOString());
+  assert.equal(after.archivedBy, 'Head');
+  // Same status, products, prices, Support and "Last updated".
+  assert.deepEqual({ ...after, archivedAt: null, archivedBy: null }, before);
+  assert.deepEqual(
+    next.filter((b) => b.id !== 'PL000030'),
+    books.filter((b) => b.id !== 'PL000030'),
+  );
+});
+
+test('archiving twice, restoring a book that is not archived, or a missing book is refused', () => {
+  const next = expectOk(archivePriceBook(SEED_PRICE_BOOKS, 'PL000013', 'Head', later));
+  assert.equal(
+    expectFail(archivePriceBook(next, 'PL000013', 'Admin', later)),
+    'Price book PL000013 is already archived.',
+  );
+  assert.equal(
+    expectFail(restorePriceBook(SEED_PRICE_BOOKS, 'PL000013')),
+    'Price book PL000013 is not archived.',
+  );
+  assert.equal(
+    expectFail(archivePriceBook(SEED_PRICE_BOOKS, 'PL999999', 'Head', later)),
+    'Price book not found.',
+  );
+  assert.equal(expectFail(restorePriceBook(SEED_PRICE_BOOKS, 'PL999999')), 'Price book not found.');
+});
+
+test('restoring brings the book back as it was, active or inactive', () => {
+  for (const id of ['PL000013', 'PL000034']) {
+    const next = expectOk(archivePriceBook(SEED_PRICE_BOOKS, id, 'Head', later));
+    assert.deepEqual(expectOk(restorePriceBook(next, id)), [...SEED_PRICE_BOOKS], id);
+  }
+});
+
+test('restoring adds the Price ID to the name when another book has taken it', () => {
+  const books = [archived(book('PS000010')), { ...book('PS000011'), name: 'book ps000010' }];
+  const restored = expectOk(restorePriceBook(books, 'PS000010')).find((b) => b.id === 'PS000010')!;
+  assert.equal(restored.name, 'Book PS000010 (PS000010)');
+  assert.equal(isArchived(restored), false);
+  // The name still fits the 80-character limit.
+  const long = 'L'.repeat(80);
+  const crowded = [
+    { ...archived(book('PS000010')), name: long },
+    { ...book('PS000011'), name: long },
+  ];
+  const trimmed = expectOk(restorePriceBook(crowded, 'PS000010')).find((b) => b.id === 'PS000010')!;
+  assert.equal(trimmed.name, 'L'.repeat(69) + ' (PS000010)');
+  // Another archived book with the same name doesn't count.
+  const quiet = [
+    archived(book('PS000010')),
+    { ...archived(book('PS000011')), name: 'Book PS000010' },
+  ];
+  const kept = expectOk(restorePriceBook(quiet, 'PS000010')).find((b) => b.id === 'PS000010')!;
+  assert.equal(kept.name, 'Book PS000010');
+});
+
+test('archived books show only under the Archived filter', () => {
+  const books = SEED_PRICE_BOOKS.map((b) => (b.id === 'PL000030' ? archived(b) : b));
+  assert.deepEqual(
+    filterPriceBooks(books, '', 'all').map((b) => b.id),
+    ['PL000013', 'PL000034'],
+  );
+  assert.deepEqual(
+    filterPriceBooks(books, '', 'active').map((b) => b.id),
+    ['PL000013'],
+  );
+  assert.deepEqual(filterPriceBooks(books, 'november', 'all'), []);
+  assert.deepEqual(
+    filterPriceBooks(books, '', 'archived').map((b) => b.id),
+    ['PL000030'],
+  );
+  assert.deepEqual(
+    filterPriceBooks(books, 'november', 'archived').map((b) => b.id),
+    ['PL000030'],
+  );
+  assert.deepEqual(filterPriceBooks(books, 'holiday', 'archived'), []);
+});
+
+test('an archived book must be restored before it changes', () => {
+  assert.equal(archivedReason(book('PS000010')), null);
+  assert.equal(archivedReason(undefined), null);
+  assert.equal(
+    archivedReason(archived(book('PS000010'))),
+    'Price book PS000010 is archived. Restore it first.',
+  );
+});
+
+test('an archived Price ID is refused for a new price book', () => {
+  const books = [archived(book('PL000077'))];
+  const errors = validatePriceBook({ ...base(), autoId: false, id: 'pl000077' }, books, null);
+  assert.equal(
+    errors.id,
+    'Price ID PL000077 is archived. Restore it, or delete it for good, before using it again.',
+  );
+  // An automatic Price ID skips it.
+  assert.equal(nextPriceBookId(books, 'PL'), 'PL000078');
+});
+
+test('an archived book frees up its name', () => {
+  const old = { ...archived(book('PL000077')), name: 'Weekend Flash Sale' };
+  assert.equal(validatePriceBook(base(), [old], null).name, undefined);
+  const other = { ...book('PL000078'), name: 'Other' };
+  const renamed = { ...draftFromBook(other), name: 'weekend flash sale' };
+  assert.equal(validatePriceBook(renamed, [old, other], other.id).name, undefined);
+  // Not archived, the same name is still refused.
+  assert.equal(
+    validatePriceBook(base(), [{ ...old, archivedAt: null, archivedBy: null }], null).name,
+    'A price book named "Weekend Flash Sale" already exists.',
+  );
+  // A duplicate may take the name of an archived copy.
+  const source = { ...book('PL000079'), name: 'Promo' };
+  const oldCopy = { ...archived(book('PL000080')), name: 'Promo (copy)' };
+  assert.equal(
+    expectOk(duplicatePriceBook([source, oldCopy], source.id, 'x', now)).book.name,
+    'Promo (copy)',
+  );
+});
+
+test('saving keeps the stored archive; new books and duplicates start not archived', () => {
+  const stored = archived(SEED_PRICE_BOOKS[0]);
+  const saved = expectOk(savePriceBook([stored], draftFromBook(stored), stored.id, 'x', now)).book;
+  assert.equal(saved.archivedAt, archivedAt);
+  assert.equal(saved.archivedBy, 'Demo Head');
+  const created = expectOk(savePriceBook([stored], base(), null, 'x', now)).book;
+  assert.equal(created.archivedAt, null);
+  assert.equal(created.archivedBy, null);
+  const copy = expectOk(duplicatePriceBook([stored], stored.id, 'x', now)).book;
+  assert.equal(copy.archivedAt, null);
+  assert.equal(copy.archivedBy, null);
+});
+
+test('the calculator ignores an archived price book: no price and no Support', () => {
+  const entry: PriceBookEntry = {
+    productId: 'A',
+    manual: {
+      name: 'Item A',
+      qty: 1,
+      toQty: null,
+      unit: 'PCS',
+      masterListPrice: 100,
+      unitPrice: 100,
+      discountPercent: 0,
+      discount: 0,
+      netPrice: 90,
+      cost: 50,
+    },
+    updatedPrice: 90,
+    promoPrice: null,
+    effectiveStart: '2026-11-01',
+    effectiveEnd: null,
+    memo: '',
+    support: 500,
+  };
+  const ps = { ...book('PS000015'), entries: [entry] };
+  const inactive = { ...book('PS000016'), active: false, entries: [entry] };
+  const gone = { ...archived(book('PS000017')), entries: [entry] };
+  const goneInactive = { ...archived(book('PS000018')), active: false, entries: [entry] };
+  assert.deepEqual(
+    supportList([ps, inactive, gone, goneInactive]).map((s) => s.priceId),
+    ['PS000015', 'PS000016'],
+  );
+  const books = [ps, inactive, gone, goneInactive];
+  assert.equal(matchPriceBook(books, 'PS000015', 'A', 100).status, 'matched');
+  assert.equal(matchPriceBook(books, 'PS000016', 'A', 100).support, 500);
+  for (const id of ['PS000017', 'PS000018'])
+    assert.deepEqual(matchPriceBook(books, id, 'A', 100), {
+      status: 'not-found',
+      price: null,
+      source: null,
+      support: null,
+    });
 });

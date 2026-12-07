@@ -1,5 +1,5 @@
 import { productIdKey } from './manual-products';
-import { isSupportBook, PriceBook } from './price-books';
+import { freeName, isSupportBook, PriceBook } from './price-books';
 import { PriceBookEntry } from './pricing';
 import { ZenposPriceBook } from './zenpos-price-book';
 
@@ -15,17 +15,9 @@ export interface BookImportSummary {
   skippedRows: number;
 }
 
-const MAX_NAME = 80;
-
+/** The file's name, or its Price ID added when another book in the list has that name. */
 function bookName(books: readonly PriceBook[], parsed: ZenposPriceBook): string {
-  const base = (parsed.name.trim() || parsed.priceId).slice(0, MAX_NAME);
-  const taken = books.some(
-    (b) =>
-      b.id.toUpperCase() !== parsed.priceId && b.name.trim().toLowerCase() === base.toLowerCase(),
-  );
-  if (!taken) return base;
-  const suffix = ` (${parsed.priceId})`;
-  return base.slice(0, MAX_NAME - suffix.length) + suffix;
+  return freeName(books, parsed.name.trim() || parsed.priceId, parsed.priceId);
 }
 
 /**
@@ -93,6 +85,9 @@ export function applyZenposPriceBook(
     // The API refuses imports into a locked book; the lock itself is never changed here.
     lockedAt: existing?.lockedAt ?? null,
     lockedBy: existing?.lockedBy ?? null,
+    // The API refuses imports into an archived book too, so this only ever carries null over.
+    archivedAt: existing?.archivedAt ?? null,
+    archivedBy: existing?.archivedBy ?? null,
   };
   return {
     books: existing ? books.map((b, i) => (i === index ? book : b)) : [...books, book],

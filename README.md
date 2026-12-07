@@ -25,7 +25,7 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
    npm run db:seed -w backend
    ```
 
-   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
+   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The migration `20261207000000_price_book_archive` adds `archived_at` and `archived_by`, and makes price book names unique only among books that aren't archived (see **Archiving and deleting a price book**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
 
 ### Test database
 
@@ -133,6 +133,7 @@ These passwords are public (they are in this README and the source). Before real
 | Price books (`/price-books`)                                 | all   | –               | all          | only their access           |
 | Import ZenPOS price books                                    | ✓     | –               | ✓            | –                           |
 | Lock and unlock price books                                  | ✓     | –               | ✓            | –                           |
+| Archive, restore and delete price books                      | ✓     | –               | ✓            | –                           |
 | User accounts (`/users`)                                     | all   | –               | their team   | –                           |
 | Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
@@ -149,7 +150,7 @@ The **Product Head** manages the product side. On **User accounts** they see onl
 
 Admins can do all of this for any account, and **Transfer Product Head** when the Product Head changes.
 
-A Product Manager or Product Assistant sees only the price books in their access: every book of a granted type, plus each granted Price ID. Within that access they can add and remove products, change Support, activate, deactivate, duplicate and delete. They can create a new price book only in a type they were granted. A book they create or duplicate is added to their access. Everything else is hidden from the list, search and direct links, and the API answers "Price book not found." for it, the same as for a Price ID that doesn't exist. Access is read again on every request, so a change applies on the person's next action. Deleting a price book removes every grant to it, so a Price ID used again later never inherits old access. These limits apply to managing price books only: the calculator still matches sales against every price book. A book the Product Head has locked can't be changed by anyone (see **Locking a price book**).
+A Product Manager or Product Assistant sees only the price books in their access: every book of a granted type, plus each granted Price ID. Within that access they can add and remove products, change Support, activate, deactivate and duplicate. Only the Product Head and Admins archive, restore and delete price books. They can create a new price book only in a type they were granted. A book they create or duplicate is added to their access. Everything else is hidden from the list, search and direct links, and the API answers "Price book not found." for it, the same as for a Price ID that doesn't exist. Access is read again on every request, so a change applies on the person's next action. Deleting a price book removes every grant to it, so a Price ID used again later never inherits old access. These limits apply to managing price books only: the calculator still matches sales against every price book that isn't archived. A book the Product Head has locked can't be changed by anyone (see **Locking a price book**). Archived books are never shown or sent to Product Managers and Product Assistants (see **Archiving and deleting a price book**).
 
 ### Locking a price book
 
@@ -162,6 +163,24 @@ While a price book is locked:
 - the list and the price book show **Locked**, with who locked it and when.
 
 Only the Product Head and Admins see **Unlock**. Unlocking makes the price book and its Support editable again, and it can be locked again whenever needed, for example after fixing a Support amount. Product Managers and Product Assistants can't lock or unlock, even the books in their access: the API answers **403** (`PATCH /api/price-books/:id/lock`).
+
+### Archiving and deleting a price book
+
+The Product Head and Admins have two ways to remove a price book, both on its row in **Price books**:
+
+- **Archive** is a soft delete. The price book stays in the database with its products, prices and Support, marked **Archived** with who archived it and when. After a confirmation, it leaves the list: it isn't shown under All, Active or Inactive, or in search.
+- **Delete** removes the price book and its products from the database for good, after a confirmation that names the Price ID and says it can't be undone.
+
+While a price book is archived:
+
+- **the calculator ignores it completely**: neither its price nor its Supplier Support applies. Archive a promo that was wrong or has ended and whose Support shouldn't be claimed. To stop a promo's price but keep its Support for past sales, deactivate it instead: an inactive PS book still earns Support;
+- **it can't change**: it can't be edited, activated, deactivated, duplicated or locked until it is restored. The API answers **409** "Price book PL000030 is archived. Restore it first.";
+- **its Price ID stays taken**: a new price book or a ZenPOS import with that Price ID is refused with "Price ID … is archived. Restore it, or delete it for good, before using it again.";
+- **its name is free**: another price book may use it. Names stay unique, ignoring case, among the books that aren't archived.
+
+To find an archived price book, choose **Archived** in the status filter. It lists only archived books, with who archived each one and when, and search works within it. Each one has **Restore** and **Delete**. Restoring puts the book back with the status it had (active or inactive) and its products, prices and Support, and the calculator applies it again. If another book took its name in the meantime, the restored book gets its Price ID added, for example `November Monitor Sale (PL000030)`, the same way a ZenPOS import handles a name that is taken.
+
+A locked price book can't be archived or deleted until it is unlocked. Product Managers and Product Assistants see no Archive, Restore or Delete and no Archived filter. The API refuses those requests from them with **403** (`PATCH /api/price-books/:id/archive` with `{ "archived": true | false }`, `DELETE /api/price-books/:id`), and never sends them archived books: to them an archived Price ID answers "Price book not found.", and a new book with that Price ID is told "Price ID … is already used.".
 
 ### Moving Product Team accounts
 
@@ -197,10 +216,10 @@ What is logged:
 | Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                                                                                                |
 | Accounts     | Created an account, changed a role, transferred the Accounting Head or Product Head role, activated, deactivated or resigned an account, changed a name, reset a password (never the password itself), changed price book access (with each Price ID granted or revoked as a record) |
 | Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration                                                                                |
-| Price books  | Created, edited, duplicated, imported, activated, deactivated, deleted, locked or unlocked a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                                                   |
+| Price books  | Created, edited, duplicated, imported, activated, deactivated, deleted, locked, unlocked, archived or restored a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                               |
 | Activity log | Exported the activity log                                                                                                                                                                                                                                                            |
 
-Refused actions (a business rule, a locked price book, a stale save, no permission, a wrong password) are logged with the reason. The log keeps file names and totals, never the sales rows themselves.
+Refused actions (a business rule, a locked or archived price book, a stale save, no permission, a wrong password) are logged with the reason. The log keeps file names and totals, never the sales rows themselves.
 
 Rules:
 
@@ -453,7 +472,7 @@ $env:SAMPLE_SALES="C:/Users/Daveee/Downloads/Sales Report.xlsx"
 npm run test:e2e
 ```
 
-Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
+Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, lock, archive, restore and delete, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
 
 `npm test` also runs the checks in `shared/` and `frontend/src/`: money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
