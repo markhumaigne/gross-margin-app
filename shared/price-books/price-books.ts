@@ -21,6 +21,13 @@ export interface PriceBook {
   entries: PriceBookEntry[];
   updatedAt: string;
   updatedBy: string;
+  /**
+   * When the Product Head or an Admin locked the book (ISO 8601), or null while it can be
+   * changed. A locked book stays as it is, active or not, until one of them unlocks it.
+   */
+  lockedAt: string | null;
+  /** The name of whoever locked it, as it was then; null while unlocked. */
+  lockedBy: string | null;
 }
 
 export interface PriceBookDraft {
@@ -188,6 +195,7 @@ export function savePriceBook(
     editingId ??
     (draft.autoId ? nextPriceBookId(books, draft.autoPrefix ?? 'PL') : normalizePriceId(draft.id));
   if (!id) return fail('No automatic Price IDs are available. Enter an unused manual Price ID.');
+  const stored = editingId === null ? undefined : books.find((b) => b.id === editingId);
   const book: PriceBook = {
     id,
     name: draft.name.trim(),
@@ -200,6 +208,9 @@ export function savePriceBook(
       .map((e) => (isSupportBook(id) ? e : withoutSupport(e))),
     updatedAt: now.toISOString(),
     updatedBy: actor,
+    // Saving never locks or unlocks; only setPriceBookLocked does.
+    lockedAt: stored?.lockedAt ?? null,
+    lockedBy: stored?.lockedBy ?? null,
   };
   const next =
     editingId === null ? [...books, book] : books.map((b) => (b.id === editingId ? book : b));
@@ -238,6 +249,8 @@ export function duplicatePriceBook(
     entries: source.entries.map((e) => ({ ...e, manual: { ...e.manual } })),
     updatedAt: now.toISOString(),
     updatedBy: actor,
+    lockedAt: null,
+    lockedBy: null,
   };
   return ok({ books: [...books, book], book });
 }
@@ -260,6 +273,54 @@ export function setPriceBookActive(
 export function deletePriceBook(books: readonly PriceBook[], id: string): Result<PriceBook[]> {
   if (!books.some((b) => b.id === id)) return fail(NOT_FOUND);
   return ok(books.filter((b) => b.id !== id));
+}
+
+export function isLocked(book: Pick<PriceBook, 'lockedAt'> | null | undefined): boolean {
+  return !!book?.lockedAt;
+}
+
+/**
+ * Why a change to this book is refused, or null if it may change. Nobody may edit, activate,
+ * deactivate, duplicate, delete or re-import a locked book, the Product Head and Admins
+ * included: they unlock it first. Locking changes nothing else, so a locked promo that is active
+ * stays active and the calculator keeps applying its prices and Support.
+ */
+export function lockedReason(
+  book: Pick<PriceBook, 'id' | 'lockedAt' | 'lockedBy'> | null | undefined,
+): string | null {
+  if (!book || !isLocked(book)) return null;
+  return (
+    `Price book ${book.id} is locked by ${book.lockedBy}. ` +
+    'Ask the Product Head or an Admin to unlock it first.'
+  );
+}
+
+/**
+ * Locks or unlocks one book, recording who did it and when. Its status, products, prices and
+ * Support are left exactly as they are, and so is "Last updated".
+ */
+export function setPriceBookLocked(
+  books: readonly PriceBook[],
+  id: string,
+  locked: boolean,
+  actor: string,
+  now: Date,
+): Result<PriceBook[]> {
+  const book = books.find((b) => b.id === id);
+  if (!book) return fail(NOT_FOUND);
+  if (isLocked(book) === locked)
+    return fail(`Price book ${id} is already ${locked ? 'locked' : 'unlocked'}.`);
+  return ok(
+    books.map((b) =>
+      b.id === id
+        ? {
+            ...b,
+            lockedAt: locked ? now.toISOString() : null,
+            lockedBy: locked ? actor : null,
+          }
+        : b,
+    ),
+  );
 }
 
 export function filterPriceBooks(

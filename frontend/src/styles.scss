@@ -835,7 +835,8 @@ main > router-outlet + * {
   stroke-linejoin: round;
 }
 .section-action,
-.section-heading > .status-pill {
+.section-heading > .status-pill,
+.section-heading > .status-pills {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -1462,6 +1463,60 @@ tbody tr.review-row:hover > th.row-id {
   background: var(--warn-wash);
   color: var(--warn);
 }
+/* Locked price books (issue #12): a padlock instead of the dot. */
+.status-pill.locked {
+  background: var(--brand-wash);
+  color: var(--deep-2);
+}
+.status-pill.locked::before {
+  content: none;
+}
+.status-pill svg,
+.lock-banner svg {
+  display: inline-block;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.status-pill svg {
+  width: 11px;
+  height: 11px;
+}
+.status-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.status-cell .status-pill.locked {
+  display: flex;
+  width: fit-content;
+  margin-top: 4px;
+}
+.lock-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--deep-2);
+  background: var(--brand-wash);
+  border: 1px solid var(--brand-wash-2);
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  margin: 0 0 20px;
+}
+.lock-banner svg {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+}
+.lock-banner strong {
+  font-weight: 600;
+}
 .identifier-warning {
   display: block;
   position: relative;
@@ -1881,17 +1936,17 @@ tbody tr.review-row:hover > th.row-id {
   color: var(--ink-3);
   margin-top: 2px;
 }
-/* The list keeps every row action visible at laptop widths. */
+/* The list keeps every row action visible at laptop widths, Lock/Unlock included. */
 .price-book-table th,
 .price-book-table td {
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 .price-book-table .name-cell {
-  min-width: 130px;
+  min-width: 120px;
 }
 .price-book-table .memo-cell {
-  min-width: 130px;
+  min-width: 120px;
   max-width: 260px;
 }
 .validity-cell {
@@ -1901,6 +1956,7 @@ tbody tr.review-row:hover > th.row-id {
 .price-book-table .row-actions {
   padding-left: 6px;
   padding-right: 6px;
+  --mat-button-text-horizontal-padding: 5px;
 }
 .row-actions {
   white-space: nowrap;
@@ -1916,7 +1972,7 @@ tbody tr.review-row:hover > th.row-id {
 .row-actions .mat-mdc-button:hover {
   color: var(--brand);
 }
-.row-actions .mat-mdc-button.danger-action {
+.row-actions .mat-mdc-button.danger-action:not(:disabled) {
   --mat-button-text-label-text-color: var(--danger);
   --mat-button-text-state-layer-color: var(--danger);
   color: var(--danger);

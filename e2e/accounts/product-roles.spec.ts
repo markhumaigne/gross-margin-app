@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures';
-import { ACCOUNTS, navigateInApp, signIn, signOut } from '../helpers';
+import { ACCOUNTS, apiToken, navigateInApp, signIn, signOut } from '../helpers';
 
 /** Price IDs in the price book list, in order. */
 const listedIds = async (page: Page) =>
@@ -9,13 +9,6 @@ const listedIds = async (page: Page) =>
       .locator('tbody tr td:first-child a')
       .allTextContents()
   ).map((id) => id.trim());
-
-/** Signs in through the API (the browser keeps its token in memory only). */
-async function apiToken(page: Page, username: string, password: string): Promise<string> {
-  const response = await page.request.post('/api/auth/login', { data: { username, password } });
-  expect(response.status()).toBe(200);
-  return (await response.json()).token as string;
-}
 
 test('the Product Head gives a new Product Manager one promo; screens and API hide the rest', async ({
   page,

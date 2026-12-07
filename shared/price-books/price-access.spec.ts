@@ -9,7 +9,7 @@ import {
   validateAccess,
   visiblePriceBooks,
 } from './price-access';
-import { emptyDraft, savePriceBook } from './price-books';
+import { emptyDraft, PriceIdPrefix, savePriceBook } from './price-books';
 import { emptyManualProduct } from './manual-products';
 import { SEED_PRICE_BOOKS } from './seed';
 
@@ -59,15 +59,29 @@ test('Admin, Product Head and Accounting Head see every book', () => {
 
 test('pricingAccess tells the screens what the viewer may do', () => {
   const all = { all: true, createTypes: ['PS', 'PI', 'PL'] };
-  assert.deepEqual(pricingAccess({ role: 'admin', access: null }), { ...all, canImport: true });
+  assert.deepEqual(pricingAccess({ role: 'admin', access: null }), {
+    ...all,
+    canImport: true,
+    canLock: true,
+  });
   assert.deepEqual(pricingAccess({ role: 'product-head', access: null }), {
     ...all,
     canImport: true,
+    canLock: true,
   });
   assert.deepEqual(
     pricingAccess({ role: 'product-manager', access: { types: ['PL'], priceIds: [] } }),
-    { all: false, createTypes: ['PL'], canImport: false },
+    { all: false, createTypes: ['PL'], canImport: false, canLock: false },
   );
+});
+
+test('only the Product Head and Admins may lock and unlock price books', () => {
+  const grant = { types: ['PS', 'PI', 'PL'] as PriceIdPrefix[], priceIds: ['PS000015'] };
+  for (const role of ['admin', 'product-head'] as const)
+    assert.equal(pricingAccess({ role, access: null }).canLock, true, role);
+  for (const role of ['product-manager', 'product-assistant'] as const)
+    assert.equal(pricingAccess({ role, access: grant }).canLock, false, role);
+  assert.equal(pricingAccess({ role: 'accounting-head', access: null }).canLock, false);
 });
 
 test('validateAccess normalizes and refuses what does not exist', () => {

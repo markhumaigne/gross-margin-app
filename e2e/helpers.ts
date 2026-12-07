@@ -31,6 +31,13 @@ export async function navigateInApp(page: Page, url: string) {
   }, url);
 }
 
+/** Signs in through the API (the browser keeps its token in memory only). */
+export async function apiToken(page: Page, username: string, password: string): Promise<string> {
+  const response = await page.request.post('/api/auth/login', { data: { username, password } });
+  expect(response.status()).toBe(200);
+  return (await response.json()).token as string;
+}
+
 export async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login/);

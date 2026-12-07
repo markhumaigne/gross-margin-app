@@ -43,16 +43,12 @@
         }
       </div>
       <p>
-        @switch (mode()) {
-          @case ('create') {
-            Set the validity, then add products and enter their prices.
-          }
-          @case ('edit') {
-            Changes apply to this price book only.
-          }
-          @default {
-            {{ book()?.description || 'Price book details' }}
-          }
+        @if (mode() === 'create') {
+          Set the validity, then add products and enter their prices.
+        } @else if (editable()) {
+          Changes apply to this price book only.
+        } @else {
+          {{ book()?.description || 'Price book details' }}
         }
       </p>
     </div>
@@ -64,16 +60,60 @@
         </button>
       } @else {
         <a mat-button routerLink="/price-books">Back to price books</a>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="duplicate()">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || locked()"
+          (click)="duplicate()"
+        >
           Duplicate
         </button>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="toggleActive()">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || locked()"
+          (click)="toggleActive()"
+        >
           {{ book()?.active ? 'Deactivate' : 'Activate' }}
         </button>
-        <a mat-flat-button [routerLink]="['/price-books', bookId(), 'edit']">Edit</a>
+        @if (canLock()) {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="toggleLock()">
+            {{ locked() ? 'Unlock' : 'Lock' }}
+          </button>
+        }
+        @if (locked()) {
+          <button mat-flat-button type="button" disabled>Edit</button>
+        } @else {
+          <a mat-flat-button [routerLink]="['/price-books', bookId(), 'edit']">Edit</a>
+        }
       }
     </div>
   </header>
+
+  @if (locked() && book(); as current) {
+    <div class="lock-banner" role="note" aria-label="Locked price book">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+      </svg>
+      <div>
+        <strong
+          >Locked by {{ current.lockedBy }} on
+          {{ current.lockedAt | date: 'MMM d, y, h:mm a' : '+0800' }}.</strong
+        >
+        Nobody can change its details, products, prices or Support, or deactivate, duplicate or
+        delete it.
+        @if (current.active) {
+          It stays active, and the calculator keeps applying it.
+        }
+        @if (canLock()) {
+          Unlock it to make changes.
+        } @else {
+          Ask the Product Head or an Admin to unlock it.
+        }
+      </div>
+    </div>
+  }
 
   @if (error()) {
     <div class="page-alert error-message" role="alert">
@@ -95,9 +135,19 @@
         <p>Name, validity and status. Product validity must fall inside these dates.</p>
       </div>
       @if (!editable()) {
-        <span class="status-pill" [class.warning]="!book()?.active">{{
-          book()?.active ? 'Active' : 'Inactive'
-        }}</span>
+        <span class="status-pills">
+          <span class="status-pill" [class.warning]="!book()?.active">{{
+            book()?.active ? 'Active' : 'Inactive'
+          }}</span>
+          @if (locked()) {
+            <span class="status-pill locked"
+              ><svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg
+              >Locked</span
+            >
+          }
+        </span>
       }
     </div>
     @if (editable()) {
@@ -295,9 +345,9 @@
         <tbody>
           @for (row of visibleRows(); track row.entry.productId) {
             <tr
-              class="clickable-row"
-              tabindex="0"
-              title="Click to edit this product"
+              [class.clickable-row]="!locked()"
+              [attr.tabindex]="locked() ? null : 0"
+              [attr.title]="locked() ? null : 'Click to edit this product'"
               [class.review-row]="row.errors.length"
               [attr.data-product]="row.entry.productId"
               (click)="openRow(row.entry.productId, $event)"

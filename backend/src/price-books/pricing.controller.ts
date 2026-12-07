@@ -16,11 +16,12 @@ import type {
   PriceBookImportResponse,
   PriceBookWriteResponse,
   SavePriceBookRequest,
+  SetLockedRequest,
 } from '../../../shared/price-books/api';
 import type { PriceBookDraft, PricingSnapshot } from '../../../shared/price-books/price-books';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
-import { activeSchema, draftSchema, importSchema, saveSchema } from './pricing.schemas';
+import { activeSchema, draftSchema, importSchema, lockSchema, saveSchema } from './pricing.schemas';
 import { PricingService } from './pricing.service';
 
 function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
@@ -83,6 +84,17 @@ export class PricingController {
     @Body() body: SetActiveRequest,
   ): Promise<PriceBookWriteResponse> {
     return this.pricing.setActive(actor, id, parse(activeSchema, body).active);
+  }
+
+  /** Only the Product Head and Admins; everyone else is refused here (and logged by the guard). */
+  @Patch('price-books/:id/lock')
+  @RequirePermission('price-book-lock')
+  setLocked(
+    @CurrentUser() actor: UserAccount,
+    @Param('id') id: string,
+    @Body() body: SetLockedRequest,
+  ): Promise<PriceBookWriteResponse> {
+    return this.pricing.setLocked(actor, id, parse(lockSchema, body).locked);
   }
 
   @Delete('price-books/:id')

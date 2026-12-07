@@ -52,6 +52,8 @@ const book = (values: Partial<PriceBook> = {}): PriceBook => ({
   entries: [entry('A-1', { support: 100 }), entry('B-2')],
   updatedAt: '2026-11-01T00:00:00.000Z',
   updatedBy: 'Demo Product Lead',
+  lockedAt: null,
+  lockedBy: null,
   ...values,
 });
 

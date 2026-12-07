@@ -63,11 +63,13 @@ test('the snapshot shows each person only the books they may work on', async () 
       all: false,
       createTypes: [],
       canImport: false,
+      canLock: false,
     });
     assert.deepEqual((await pricing.snapshot(admin)).access, {
       all: true,
       createTypes: ['PS', 'PI', 'PL'],
       canImport: true,
+      canLock: true,
     });
   } finally {
     await db.$disconnect();

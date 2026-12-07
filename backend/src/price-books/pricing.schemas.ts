@@ -54,6 +54,8 @@ export const saveSchema = z
 
 export const activeSchema = z.object({ active: z.boolean() }).strict();
 
+export const lockSchema = z.object({ locked: z.boolean() }).strict();
+
 const zenposRow = z
   .object({
     productId: id,

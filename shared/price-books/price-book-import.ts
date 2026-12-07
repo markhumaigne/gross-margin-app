@@ -90,6 +90,9 @@ export function applyZenposPriceBook(
     entries,
     updatedAt: now.toISOString(),
     updatedBy: actor,
+    // The API refuses imports into a locked book; the lock itself is never changed here.
+    lockedAt: existing?.lockedAt ?? null,
+    lockedBy: existing?.lockedBy ?? null,
   };
   return {
     books: existing ? books.map((b, i) => (i === index ? book : b)) : [...books, book],
