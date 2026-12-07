@@ -6,6 +6,7 @@ import type {
   PriceBookImportResponse,
   PriceBookWriteResponse,
   SavePriceBookRequest,
+  SetArchivedRequest,
   SetLockedRequest,
 } from '../../../../../shared/price-books/api';
 import {
@@ -121,6 +122,18 @@ export class PriceBookService {
     );
   }
 
+  /** Archives (true) or restores (false). Product Head and Admins only; the API refuses others. */
+  setArchived(id: string, archived: boolean): Promise<Result<PriceBook>> {
+    const body: SetArchivedRequest = { archived };
+    return this.written(
+      this.http.patch<PriceBookWriteResponse>(
+        `/api/price-books/${encodeURIComponent(id)}/archive`,
+        body,
+      ),
+    );
+  }
+
+  /** Deletes for good. Product Head and Admins only; the API refuses others. */
   async delete(id: string): Promise<Result<void>> {
     const result = await apiResult(
       firstValueFrom(

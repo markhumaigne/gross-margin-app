@@ -15,6 +15,7 @@ import {
   draftFromBook,
   emptyDraft,
   filterEntries,
+  isArchived,
   isLocked,
   nextPriceBookId,
   isSupportBook,
@@ -37,6 +38,7 @@ import {
 } from '../../../../../shared/price-books/support';
 import { ProductPickerComponent } from './product-picker.component';
 import { lockNotice } from './lock-notice';
+import { archiveNotice, archiveQuestion } from './archive-notice';
 
 type Mode = 'create' | 'edit' | 'view';
 type HeaderField = 'id' | 'name' | 'description' | 'effectiveDate' | 'expirationDate';
@@ -112,7 +114,15 @@ export class PriceBookEditorComponent {
   readonly locked = computed(() => this.mode() !== 'create' && isLocked(this.book()));
   /** The Product Head and Admins lock and unlock; the API refuses everyone else. */
   readonly canLock = computed(() => this.service.access().canLock);
-  readonly editable = computed(() => this.mode() !== 'view' && !this.locked());
+  /**
+   * An archived book can't be changed until it is restored; even its edit page only shows it.
+   * Only the Product Head and Admins ever see one.
+   */
+  readonly archived = computed(() => this.mode() !== 'create' && isArchived(this.book()));
+  readonly canArchive = computed(() => this.service.access().canArchive);
+  /** Locked or archived: nothing about the book can change. */
+  readonly frozen = computed(() => this.locked() || this.archived());
+  readonly editable = computed(() => this.mode() !== 'view' && !this.frozen());
   readonly title = computed(() =>
     this.mode() === 'create'
       ? 'New price book'
@@ -199,10 +209,10 @@ export class PriceBookEditorComponent {
     effect(() => {
       if (this.loaded()) untracked(() => this.open());
     });
-    // Locked while it was open for editing (seen on the next load): show the stored book again,
-    // since unsaved changes could not be saved anyway.
+    // Locked or archived while it was open for editing (seen on the next load): show the stored
+    // book again, since unsaved changes could not be saved anyway.
     effect(() => {
-      if (this.locked() && this.mode() === 'edit')
+      if (this.frozen() && this.mode() === 'edit')
         untracked(() => {
           if (this.opened) this.load();
         });
@@ -224,7 +234,7 @@ export class PriceBookEditorComponent {
    */
   openRow(productId: string, event: Event) {
     if ((event.target as HTMLElement).closest('input, select, textarea, button, a')) return;
-    if (this.locked()) return;
+    if (this.frozen()) return;
     if (this.mode() === 'view') {
       if (!this.bookId()) return;
       void this.router.navigate(['/price-books', this.bookId(), 'edit'], {
@@ -413,6 +423,25 @@ export class PriceBookEditorComponent {
 
   entryLabel(field: string, entry: PriceBookEntryDraft) {
     return `${field} for ${entry.productId}`;
+  }
+
+  /** Archives the book (after asking) or restores it. Product Head and Admins only. */
+  async toggleArchive() {
+    const book = this.book();
+    if (!book || this.busy()) return;
+    const archiving = !isArchived(book);
+    if (archiving && !confirm(archiveQuestion(book))) return;
+    this.busy.set(true);
+    let result;
+    try {
+      result = await this.service.setArchived(book.id, archiving);
+    } finally {
+      this.busy.set(false);
+    }
+    if (!result.ok) return this.error.set(result.error);
+    this.load();
+    this.error.set('');
+    this.notice.set(archiveNotice(book, result.value));
   }
 
   private load() {

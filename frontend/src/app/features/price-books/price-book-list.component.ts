@@ -8,11 +8,13 @@ import { downloadSamplePriceBook } from './sample-price-book-file';
 import { formatImportSummary } from '../../../../../shared/price-books/price-book-import';
 import {
   filterPriceBooks,
+  isArchived,
   isLocked,
   PriceBook,
   StatusFilter,
 } from '../../../../../shared/price-books/price-books';
 import { lockNotice } from './lock-notice';
+import { archiveNotice, archiveQuestion } from './archive-notice';
 
 @Component({
   selector: 'app-price-book-list',
@@ -43,6 +45,7 @@ export class PriceBookListComponent implements OnInit {
   readonly importing = signal(false);
   readonly busy = signal(false);
   readonly isLocked = isLocked;
+  readonly isArchived = isArchived;
 
   async importFiles(event: Event) {
     const input = event.target as HTMLInputElement;
@@ -122,6 +125,22 @@ export class PriceBookListComponent implements OnInit {
     }
     if (!result.ok) return this.show(result.error, true);
     this.show(lockNotice(result.value));
+  }
+
+  /** Archives a book (Product Head and Admins), or restores an archived one. */
+  async toggleArchive(book: PriceBook) {
+    if (this.busy()) return;
+    const archiving = !isArchived(book);
+    if (archiving && !confirm(archiveQuestion(book))) return;
+    this.busy.set(true);
+    let result;
+    try {
+      result = await this.service.setArchived(book.id, archiving);
+    } finally {
+      this.busy.set(false);
+    }
+    if (!result.ok) return this.show(result.error, true);
+    this.show(archiveNotice(book, result.value));
   }
 
   async remove(book: PriceBook) {

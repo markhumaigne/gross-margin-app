@@ -1471,8 +1471,17 @@ tbody tr.review-row:hover > th.row-id {
 .status-pill.locked::before {
   content: none;
 }
+/* Archived price books (issue #14): an archive box instead of the dot, in grey. */
+.status-pill.archived {
+  background: var(--surface-hover);
+  color: var(--ink-2);
+}
+.status-pill.archived::before {
+  content: none;
+}
 .status-pill svg,
-.lock-banner svg {
+.lock-banner svg,
+.archive-banner svg {
   display: inline-block;
   flex-shrink: 0;
   fill: none;
@@ -1491,7 +1500,8 @@ tbody tr.review-row:hover > th.row-id {
   align-items: center;
   gap: 6px;
 }
-.status-cell .status-pill.locked {
+.status-cell .status-pill.locked,
+.status-cell .status-pill.archived {
   display: flex;
   width: fit-content;
   margin-top: 4px;
@@ -1516,6 +1526,12 @@ tbody tr.review-row:hover > th.row-id {
 }
 .lock-banner strong {
   font-weight: 600;
+}
+/* An archived book's banner: the lock banner's layout, in grey. */
+.lock-banner.archive-banner {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--rule);
 }
 .identifier-warning {
   display: block;
@@ -1968,6 +1984,10 @@ tbody tr.review-row:hover > th.row-id {
 }
 .row-actions .mat-mdc-button {
   min-width: 0;
+}
+/* Archive, Delete and Lock on their own line (issue #14), so the list still fits at 1440px. */
+.row-actions-manage {
+  display: block;
 }
 .row-actions .mat-mdc-button:hover {
   color: var(--brand);
