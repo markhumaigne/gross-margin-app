@@ -134,6 +134,7 @@ These passwords are public (they are in this README and the source). Before real
 | Import ZenPOS price books                                    | ✓     | –               | ✓            | –                           |
 | Lock and unlock price books                                  | ✓     | –               | ✓            | –                           |
 | Archive, restore and delete price books                      | ✓     | –               | ✓            | –                           |
+| Archive (`/archive`, archived price books)                   | ✓     | –               | ✓            | –                           |
 | User accounts (`/users`)                                     | all   | –               | their team   | –                           |
 | Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
@@ -166,10 +167,10 @@ Only the Product Head and Admins see **Unlock**. Unlocking makes the price book 
 
 ### Archiving and deleting a price book
 
-The Product Head and Admins have two ways to remove a price book, both on its row in **Price books**:
+The Product Head and Admins remove a price book in two steps:
 
-- **Archive** is a soft delete. The price book stays in the database with its products, prices and Support, marked **Archived** with who archived it and when. After a confirmation, it leaves the list: it isn't shown under All, Active or Inactive, or in search.
-- **Delete** removes the price book and its products from the database for good, after a confirmation that names the Price ID and says it can't be undone.
+- **Archive**, on its row in **Price books**, is a soft delete. The price book stays in the database with its products, prices and Support, marked **Archived** with who archived it and when, and it is **deactivated**. After a confirmation, it leaves the list: it isn't shown under All, Active or Inactive, or in search. The activity log records the archive and, for an active book, Status going from Active to Inactive.
+- **Delete**, only on the **Archive** page, removes an archived price book and its products from the database for good, after a confirmation that names the Price ID and says it can't be undone. Price books has no Delete: a book has to be archived first. The API refuses to delete a book that isn't archived with **400** "Price book PL000030 is not archived. Archive it before deleting it for good.".
 
 While a price book is archived:
 
@@ -178,9 +179,9 @@ While a price book is archived:
 - **its Price ID stays taken**: a new price book or a ZenPOS import with that Price ID is refused with "Price ID … is archived. Restore it, or delete it for good, before using it again.";
 - **its name is free**: another price book may use it. Names stay unique, ignoring case, among the books that aren't archived.
 
-To find an archived price book, choose **Archived** in the status filter. It lists only archived books, with who archived each one and when, and search works within it. Each one has **Restore** and **Delete**. Restoring puts the book back with the status it had (active or inactive) and its products, prices and Support, and the calculator applies it again. If another book took its name in the meantime, the restored book gets its Price ID added, for example `November Monitor Sale (PL000030)`, the same way a ZenPOS import handles a name that is taken.
+To find an archived price book, open **Archive** in the sidebar, under Price books (`/archive`). It lists only archived books, with who archived each one and when, and search works within it. Each one has **Restore** and **Delete**, and opening one shows **Back to archive**. Restoring puts the book back with its products, prices and Support, but **inactive** ("PL000030 restored as inactive."): archiving deactivated it, so activate it to use its prices again. Like any inactive book, the calculator then ignores its prices, and an inactive PS book still earns Support. If another book took its name in the meantime, the restored book gets its Price ID added, for example `November Monitor Sale (PL000030)`, the same way a ZenPOS import handles a name that is taken.
 
-A locked price book can't be archived or deleted until it is unlocked. Product Managers and Product Assistants see no Archive, Restore or Delete and no Archived filter. The API refuses those requests from them with **403** (`PATCH /api/price-books/:id/archive` with `{ "archived": true | false }`, `DELETE /api/price-books/:id`), and never sends them archived books: to them an archived Price ID answers "Price book not found.", and a new book with that Price ID is told "Price ID … is already used.".
+A locked price book can't be archived or deleted until it is unlocked. Product Managers and Product Assistants see no Archive, Restore or Delete and no Archive page: opening `/archive` shows the access-denied page. The API refuses those requests from them with **403** (`PATCH /api/price-books/:id/archive` with `{ "archived": true | false }`, `DELETE /api/price-books/:id`), and never sends them archived books: to them an archived Price ID answers "Price book not found.", and a new book with that Price ID is told "Price ID … is already used.".
 
 ### Moving Product Team accounts
 

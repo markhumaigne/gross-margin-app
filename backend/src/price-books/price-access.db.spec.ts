@@ -200,6 +200,7 @@ test('a reused Price ID does not inherit grants', async () => {
       'PL000013',
       'PL000034',
     ]);
+    await pricing.setArchived(admin, 'PL000034', true);
     await pricing.remove(admin, 'PL000034');
     await pricing.create(admin, draft({ autoId: false, id: 'PL000034' }));
     assert.equal(await db.priceBookGrant.count({ where: { priceBookId: 'PL000034' } }), 0);

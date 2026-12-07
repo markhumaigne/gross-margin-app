@@ -73,10 +73,13 @@ test('the Product Head archives a promo: it is kept and logged, and hidden from 
         Date.parse(book.archivedAt) >= started &&
         Date.parse(book.archivedAt) <= Date.now(),
     );
-    // Nothing else changes: still active, same products, same "Last updated".
-    assert.deepStrictEqual({ ...book, archivedAt: null, archivedBy: null }, before);
+    // It is deactivated; nothing else changes: same products, same "Last updated".
+    assert.equal(before.active, true);
+    assert.equal(book.active, false);
+    assert.equal((await stored(db, 'PL000030')).active, false);
+    assert.deepStrictEqual({ ...book, archivedAt: null, archivedBy: null, active: true }, before);
     assert.equal((await stored(db, 'PL000030')).entries.length, before.entries.length);
-    // The Product Head and Admins still get it, for the Archived filter.
+    // The Product Head and Admins still get it, for the Archive page.
     assert.deepStrictEqual(find(snapshot.books, 'PL000030'), book);
     assert.deepStrictEqual(find((await pricing.snapshot(admin)).books, 'PL000030'), book);
     // Nobody else does: not the Accounting Head's calculator, not a manager granted every PL book.
@@ -103,8 +106,9 @@ test('the Product Head archives a promo: it is kept and logged, and hidden from 
     assert.deepEqual(entries[0].changes, [
       { field: 'Archive', before: 'Not archived', after: 'Archived' },
       { field: 'Archived by', before: null, after: 'Demo Product Head' },
+      { field: 'Status', before: 'Active', after: 'Inactive' },
     ]);
-    assert.deepEqual(entries[0].details, { status: 'Active' });
+    assert.deepEqual(entries[0].details, { status: 'Inactive' });
   } finally {
     await db.$disconnect();
   }
@@ -156,7 +160,7 @@ test("an archived book can't change until it is restored; each refusal is logged
   }
 });
 
-test('restoring brings the book back as it was, with its Price ID added if its name was taken', async () => {
+test('restoring brings the book back inactive, with its Price ID added if its name was taken', async () => {
   const { db, pricing, head, admin, accountant } = await setup();
   try {
     const before = find((await pricing.snapshot(head)).books, 'PL000030');
@@ -172,7 +176,9 @@ test('restoring brings the book back as it was, with its Price ID added if its n
     // An Admin may restore the Product Head's archive.
     const { book: restored } = await pricing.setArchived(admin, 'PL000030', false);
     assert.equal(restored.name, 'November Monitor Sale (PL000030)');
-    assert.deepStrictEqual({ ...restored, name: before.name }, before);
+    // Archiving deactivated it, so it comes back inactive; activating it is a separate step.
+    assert.equal(restored.active, false);
+    assert.deepStrictEqual({ ...restored, name: before.name, active: true }, before);
     // Back for everyone, the calculator included.
     assert.deepStrictEqual(find((await pricing.snapshot(accountant)).books, 'PL000030'), restored);
 
@@ -194,7 +200,7 @@ test('restoring brings the book back as it was, with its Price ID added if its n
       { field: 'Archived by', before: 'Demo Product Head', after: null },
       { field: 'Name', before: 'November Monitor Sale', after: 'November Monitor Sale (PL000030)' },
     ]);
-    assert.deepEqual(entries[0].details, { status: 'Active' });
+    assert.deepEqual(entries[0].details, { status: 'Inactive' });
   } finally {
     await db.$disconnect();
   }
@@ -281,7 +287,7 @@ test("Product Managers and Product Assistants can't archive, restore or delete, 
   }
 });
 
-test("a locked book can't be archived or deleted; an archived book can be deleted for good", async () => {
+test("a locked book can't be archived or deleted; only an archived book can be deleted for good", async () => {
   const { db, pricing, head, admin } = await setup();
   try {
     await pricing.setLocked(head, 'PL000030', true);
@@ -292,6 +298,15 @@ test("a locked book can't be archived or deleted; an archived book can be delete
     await assert.rejects(pricing.setArchived(head, 'PL000030', true), locked);
     await assert.rejects(pricing.remove(admin, 'PL000030'), locked);
     await pricing.setLocked(head, 'PL000030', false);
+    // Unlocked but not archived: Delete is only for archived books.
+    await assert.rejects(
+      pricing.remove(admin, 'PL000030'),
+      (e: Refusal) =>
+        e.status === 400 &&
+        e.message ===
+          'Price book PL000030 is not archived. Archive it before deleting it for good.',
+    );
+    assert.equal(await db.priceBook.count({ where: { id: 'PL000030' } }), 1);
     await pricing.setArchived(head, 'PL000030', true);
 
     const since = await dbNow(db);

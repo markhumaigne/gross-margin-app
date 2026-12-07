@@ -8,7 +8,10 @@
     <div class="workspace-label">{{ roleLabel() }} workspace</div>
     <nav aria-label="Main navigation">
       @for (item of navItems(); track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="nav-current" ariaCurrentWhenActive="page"
+        <a
+          [routerLink]="item.path"
+          routerLinkActive="nav-current"
+          ariaCurrentWhenActive="page"
           (click)="navigated(item.path)"
           ><svg
             class="nav-icon"
@@ -32,6 +35,10 @@
                   d="M3.5 12V4.5a1 1 0 0 1 1-1H12l8.2 8.2a1.2 1.2 0 0 1 0 1.7l-6.8 6.8a1.2 1.2 0 0 1-1.7 0z"
                 />
                 <circle cx="8" cy="8" r="1.4" />
+              }
+              @case ('archive') {
+                <rect x="3.5" y="4" width="17" height="4.5" rx="1" />
+                <path d="M5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4" />
               }
               @case ('activity') {
                 <path d="M4 5.5h16M4 12h10M4 18.5h7" />

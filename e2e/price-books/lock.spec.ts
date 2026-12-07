@@ -6,19 +6,15 @@ const row = (page: Page, id: string) =>
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 /**
- * Every control that would change the book is disabled; View still works. Archive and Delete are
- * shown to the Product Head and Admins only (issue #14).
+ * Every control that would change the book is disabled; View still works. Archive is shown to
+ * the Product Head and Admins only (issue #14); Delete is only on the Archive page.
  */
 async function expectLockedRow(page: Page, id: string, archives = true) {
   await expect(row(page, id)).toContainText('Locked');
   await expect(row(page, id)).toContainText('by Demo Product Head');
-  for (const action of [
-    'Edit',
-    'Duplicate',
-    'Deactivate',
-    ...(archives ? ['Archive', 'Delete'] : []),
-  ])
+  for (const action of ['Edit', 'Duplicate', 'Deactivate', ...(archives ? ['Archive'] : [])])
     await expect(button(page, `${action} ${id}`)).toBeDisabled();
+  await expect(button(page, `Delete ${id}`)).toHaveCount(0);
   await expect(page.getByRole('link', { name: `View ${id}`, exact: true })).toBeVisible();
 }
 

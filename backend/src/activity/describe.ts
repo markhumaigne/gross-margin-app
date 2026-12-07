@@ -165,13 +165,17 @@ const archiveState = (book: Pick<PriceBook, 'archivedAt'>): string =>
   book.archivedAt ? 'Archived' : 'Not archived';
 
 /**
- * An archive or a restore: the archive itself, whose archive it is before and after, and the name
- * if a restore had to add the Price ID because another book took it.
+ * An archive or a restore: the archive itself, whose archive it is before and after, the status
+ * when archiving deactivated an active book, and the name if a restore had to add the Price ID
+ * because another book took it.
  */
 export function describeArchive(before: PriceBook, after: PriceBook): ActivityChange[] {
   return [
     { field: 'Archive', before: archiveState(before), after: archiveState(after) },
     { field: 'Archived by', before: before.archivedBy, after: after.archivedBy },
+    ...(before.active === after.active
+      ? []
+      : [{ field: 'Status', before: status(before.active), after: status(after.active) }]),
     ...(before.name === after.name
       ? []
       : [{ field: 'Name', before: before.name, after: after.name }]),
