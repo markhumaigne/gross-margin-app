@@ -38,6 +38,27 @@ test('a price book change is logged with who, what, which record and before/afte
   await expect(dialog).toHaveCount(0);
 });
 
+test('the Accounting Head sees only their own activity, and only their kinds of action', async ({
+  page,
+}) => {
+  await signIn(page, ...ACCOUNTS.product);
+  await signOut(page);
+  await signIn(page, ...ACCOUNTS.accounting);
+  await openActivity(page);
+  await expect(page.getByText('You see your own activity.')).toBeVisible();
+  await expect(page.getByLabel('Person')).toHaveCount(0);
+  await expect(page.getByLabel('Role')).toHaveCount(0);
+  const groups = await page
+    .getByLabel('Action')
+    .locator('optgroup')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('label')));
+  expect(groups).toEqual(['Sign-in', 'Calculator', 'Activity log']);
+  const people = await rows(page).locator('td:nth-child(2)').allTextContents();
+  expect(people[0]).toContain('accounting');
+  // Earlier test runs may have used this account id for other test accounts; never these.
+  expect(people.some((p) => /Demo (Admin|Product Head|Product Manager)/.test(p))).toBe(false);
+});
+
 test('product staff see only their own activity; Admin sees everyone and filters by person', async ({
   page,
 }) => {
@@ -78,7 +99,8 @@ test('a failed sign-in is logged as refused with the username that was tried', a
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Invalid username or password.')).toBeVisible();
 
-  await signIn(page, ...ACCOUNTS.accounting);
+  // Only Admins see entries that belong to no account.
+  await signIn(page, ...ACCOUNTS.admin);
   await openActivity(page);
   await page.getByLabel('Record').fill('ghost.user');
   await page.getByLabel('Result').selectOption('refused');

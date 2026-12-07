@@ -77,13 +77,14 @@ const PERMISSION_SEGMENTS: Record<string, Permission> = {
 
 /**
  * Whose activity log entries each role may see: every account's (`all`), their own plus their
- * team's (`team`, see TEAM_ROLES), or only their own (`own`). The API enforces this.
+ * team's (`team`, see TEAM_ROLES), or only their own (`own`). The API enforces this. The
+ * Accounting Head sees only their own, so the product side's activity stays with the product side.
  */
 export type ActivityScope = 'all' | 'team' | 'own';
 
 const ACTIVITY_SCOPES: Record<Role, ActivityScope> = {
   admin: 'all',
-  'accounting-head': 'all',
+  'accounting-head': 'own',
   'product-head': 'team',
   'product-manager': 'own',
   'product-assistant': 'own',
