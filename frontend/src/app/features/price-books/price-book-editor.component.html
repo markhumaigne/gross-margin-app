@@ -59,7 +59,11 @@
           Save price book
         </button>
       } @else {
-        <a mat-button routerLink="/price-books">Back to price books</a>
+        @if (archived()) {
+          <a mat-button routerLink="/archive">Back to archive</a>
+        } @else {
+          <a mat-button routerLink="/price-books">Back to price books</a>
+        }
         <button
           mat-stroked-button
           type="button"

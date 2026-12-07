@@ -30,8 +30,8 @@ export interface PriceBook {
   lockedBy: string | null;
   /**
    * When the Product Head or an Admin archived the book (ISO 8601), or null while it is in the
-   * list. An archived book is kept with everything in it, but the list shows it only under
-   * Archived, the calculator ignores it, and it can't change until it is restored.
+   * list. An archived book is kept with everything in it, but it shows only on the Archive page,
+   * the calculator ignores it, and it can't change until it is restored.
    */
   archivedAt: string | null;
   /** The name of whoever archived it, as it was then; null while not archived. */
@@ -61,7 +61,10 @@ export interface PriceBookErrors {
   form: string[];
 }
 
-/** All, Active and Inactive leave archived books out; Archived shows only them. */
+/**
+ * All, Active and Inactive (the Price books status filter) leave archived books out; Archived,
+ * which the Archive page uses, shows only them.
+ */
 export type StatusFilter = 'all' | 'active' | 'inactive' | 'archived';
 
 const NOT_FOUND = 'Price book not found.';
@@ -323,8 +326,12 @@ export function setPriceBookActive(
   );
 }
 
+/** Deletes a book for good. Only an archived book can be deleted: Delete is on the Archive page. */
 export function deletePriceBook(books: readonly PriceBook[], id: string): Result<PriceBook[]> {
-  if (!books.some((b) => b.id === id)) return fail(NOT_FOUND);
+  const book = books.find((b) => b.id === id);
+  if (!book) return fail(NOT_FOUND);
+  if (!isArchived(book))
+    return fail(`Price book ${id} is not archived. Archive it before deleting it for good.`);
   return ok(books.filter((b) => b.id !== id));
 }
 
@@ -389,8 +396,9 @@ export function archivedReason(
 }
 
 /**
- * Archives one book (a soft delete), recording who did it and when. Everything else stays as it
- * is, "Last updated" included, so restoring brings the book back exactly as it was.
+ * Archives one book (a soft delete), recording who did it and when, and deactivates it. Everything
+ * else stays as it is, "Last updated" included, so restoring brings the book back as it was, but
+ * inactive.
  */
 export function archivePriceBook(
   books: readonly PriceBook[],
@@ -403,13 +411,14 @@ export function archivePriceBook(
   if (isArchived(book)) return fail(`Price book ${id} is already archived.`);
   return ok(
     books.map((b) =>
-      b.id === id ? { ...b, archivedAt: now.toISOString(), archivedBy: actor } : b,
+      b.id === id ? { ...b, active: false, archivedAt: now.toISOString(), archivedBy: actor } : b,
     ),
   );
 }
 
 /**
- * Restores an archived book with the status, products, prices and Support it had. If another
+ * Restores an archived book with the products, prices and Support it had. Archiving deactivated
+ * it, so it comes back inactive until someone activates it. If another
  * book took its name while it was archived, its Price ID is added to the name, the same way a
  * ZenPOS import handles a name that is taken.
  */

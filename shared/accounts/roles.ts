@@ -24,7 +24,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 /**
  * `users` opens User accounts; which accounts and actions each role gets there comes from
  * `manageableRoles` in user-accounts.ts. `price-book-lock` locks and unlocks price books.
- * `price-book-archive` archives, restores and deletes them, and shows archived books.
+ * `price-book-archive` archives, restores and deletes them, and opens the Archive page.
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
@@ -71,6 +71,7 @@ const PERMISSION_SEGMENTS: Record<string, Permission> = {
   // The former Sales Report page is part of the calculator now; old links redirect there.
   'sales-report': 'calculator',
   'price-books': 'price-books',
+  archive: 'price-book-archive',
   users: 'users',
 };
 

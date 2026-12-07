@@ -136,10 +136,11 @@ test('two new books saved at once both persist', async () => {
   }
 });
 
-test('deleting a book removes its entries', async () => {
+test('deleting an archived book removes its entries', async () => {
   const { db, actor, pricing } = await setup();
   try {
     assert.ok((await db.priceBookEntry.count({ where: { priceBookId: 'PL000030' } })) > 0);
+    await pricing.setArchived(actor, 'PL000030', true);
     const snapshot = await pricing.remove(actor, 'PL000030');
     assert.ok(!snapshot.books.some((b) => b.id === 'PL000030'));
     assert.equal(await db.priceBookEntry.count({ where: { priceBookId: 'PL000030' } }), 0);

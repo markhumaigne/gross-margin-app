@@ -29,11 +29,13 @@ test('Admin sees every module', async ({ page }) => {
   expect(await navLinks(page)).toEqual([
     'Bank rate calculator',
     'Price books',
+    'Archive',
     'User accounts',
     'Activity log',
   ]);
   for (const [url, heading] of [
     ['/price-books', 'Price books'],
+    ['/archive', 'Archived price books'],
     ['/users', 'User accounts'],
   ]) {
     await navigateInApp(page, url);
@@ -54,7 +56,7 @@ test('Accounting Head cannot open Price Books or accounts', async ({ page }) => 
   expect(await navLinks(page)).toEqual(['Bank rate calculator', 'Activity log']);
   await navigateInApp(page, '/sales-report');
   await expect(page).toHaveURL(/\/calculator$/);
-  for (const url of ['/price-books', '/users']) {
+  for (const url of ['/price-books', '/archive', '/users']) {
     await navigateInApp(page, url);
     await expect(page).toHaveURL(/\/forbidden$/);
     await expect(
@@ -66,7 +68,7 @@ test('Accounting Head cannot open Price Books or accounts', async ({ page }) => 
 test('the Product Head manages accounts but cannot open the calculator', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.product);
   await expect(page).toHaveURL(/\/price-books$/);
-  expect(await navLinks(page)).toEqual(['Price books', 'User accounts', 'Activity log']);
+  expect(await navLinks(page)).toEqual(['Price books', 'Archive', 'User accounts', 'Activity log']);
   await navigateInApp(page, '/users');
   await expect(page.getByRole('heading', { level: 1, name: 'User accounts' })).toBeVisible();
   for (const url of ['/calculator', '/sales-report']) {
@@ -82,7 +84,7 @@ test('Product Managers and Product Assistants open only price books and activity
     await signIn(page, ...account);
     await expect(page).toHaveURL(/\/price-books$/);
     expect(await navLinks(page)).toEqual(['Price books', 'Activity log']);
-    for (const url of ['/calculator', '/sales-report', '/users']) {
+    for (const url of ['/calculator', '/sales-report', '/users', '/archive']) {
       await navigateInApp(page, url);
       await expect(page).toHaveURL(/\/forbidden$/);
     }

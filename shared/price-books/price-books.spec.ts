@@ -141,14 +141,22 @@ test('duplicating an 80-character name keeps copy names within 80 characters', (
   assert.equal(new Set([long.name, first.book.name, second.book.name]).size, 3);
 });
 
-test('delete removes only that price book', () => {
-  const left = expectOk(deletePriceBook(SEED_PRICE_BOOKS, 'PL000030'));
+test('delete removes only that price book, once it is archived', () => {
+  // Only an archived book can be deleted for good: archive it first.
+  assert.equal(
+    expectFail(deletePriceBook(SEED_PRICE_BOOKS, 'PL000030')),
+    'Price book PL000030 is not archived. Archive it before deleting it for good.',
+  );
+  const books = SEED_PRICE_BOOKS.map((b) =>
+    b.id === 'PL000030' ? { ...b, archivedAt: '2026-11-21T01:00:00.000Z', archivedBy: 'Head' } : b,
+  );
+  const left = expectOk(deletePriceBook(books, 'PL000030'));
   assert.deepEqual(
     left.map((b) => b.id),
     SEED_PRICE_BOOKS.filter((b) => b.id !== 'PL000030').map((b) => b.id),
   );
-  assert.ok(SEED_PRICE_BOOKS.some((b) => b.id === 'PL000030'));
-  assert.equal(expectFail(deletePriceBook(SEED_PRICE_BOOKS, 'PL999999')), 'Price book not found.');
+  assert.ok(books.some((b) => b.id === 'PL000030'));
+  assert.equal(expectFail(deletePriceBook(books, 'PL999999')), 'Price book not found.');
 });
 
 test('activate/deactivate and filtering', () => {
@@ -555,17 +563,19 @@ test('a locked PS promo keeps sending its Support to the calculator', () => {
 const archivedAt = '2026-11-21T01:00:00.000Z';
 const archived = (b: PriceBook): PriceBook => ({ ...b, archivedAt, archivedBy: 'Demo Head' });
 
-test('archiving records who and when and changes nothing else', () => {
+test('archiving records who and when, deactivates the book and changes nothing else', () => {
   const books = [...SEED_PRICE_BOOKS];
   const before = books.find((b) => b.id === 'PL000030')!;
   assert.equal(isArchived(before), false);
+  assert.equal(before.active, true);
   const next = expectOk(archivePriceBook(books, 'PL000030', 'Head', later));
   const after = next.find((b) => b.id === 'PL000030')!;
   assert.equal(isArchived(after), true);
   assert.equal(after.archivedAt, later.toISOString());
   assert.equal(after.archivedBy, 'Head');
-  // Same status, products, prices, Support and "Last updated".
-  assert.deepEqual({ ...after, archivedAt: null, archivedBy: null }, before);
+  assert.equal(after.active, false);
+  // Same products, prices, Support and "Last updated".
+  assert.deepEqual({ ...after, archivedAt: null, archivedBy: null, active: true }, before);
   assert.deepEqual(
     next.filter((b) => b.id !== 'PL000030'),
     books.filter((b) => b.id !== 'PL000030'),
@@ -589,10 +599,14 @@ test('archiving twice, restoring a book that is not archived, or a missing book 
   assert.equal(expectFail(restorePriceBook(SEED_PRICE_BOOKS, 'PL999999')), 'Price book not found.');
 });
 
-test('restoring brings the book back as it was, active or inactive', () => {
+test('restoring brings the book back as it was, but inactive', () => {
   for (const id of ['PL000013', 'PL000034']) {
     const next = expectOk(archivePriceBook(SEED_PRICE_BOOKS, id, 'Head', later));
-    assert.deepEqual(expectOk(restorePriceBook(next, id)), [...SEED_PRICE_BOOKS], id);
+    assert.deepEqual(
+      expectOk(restorePriceBook(next, id)),
+      SEED_PRICE_BOOKS.map((b) => (b.id === id ? { ...b, active: false } : b)),
+      id,
+    );
   }
 });
 

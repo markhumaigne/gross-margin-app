@@ -140,11 +140,17 @@ test('a created book lists every value, a deleted book keeps a copy of them', ()
   assert.equal(describeImport(undefined, book()).length, created.length);
 });
 
-test('an archive and a restore record the archive, who did it and a changed name', () => {
+test('an archive and a restore record the archive, who did it, the status and a changed name', () => {
   const archived = book({ archivedAt: '2026-12-07T02:00:00.000Z', archivedBy: 'Demo Head' });
   assert.deepEqual(describeArchive(book(), archived), [
     { field: 'Archive', before: 'Not archived', after: 'Archived' },
     { field: 'Archived by', before: null, after: 'Demo Head' },
+  ]);
+  // Archiving deactivates an active book.
+  assert.deepEqual(describeArchive(book({ active: true }), { ...archived, active: false }), [
+    { field: 'Archive', before: 'Not archived', after: 'Archived' },
+    { field: 'Archived by', before: null, after: 'Demo Head' },
+    { field: 'Status', before: 'Active', after: 'Inactive' },
   ]);
   assert.deepEqual(describeArchive(archived, book()), [
     { field: 'Archive', before: 'Archived', after: 'Not archived' },

@@ -37,6 +37,13 @@ export const routes: Routes = [
         title: 'Ledger | Price Books',
       },
       {
+        // Archived price books: the same list, showing only them. Product Head and Admins.
+        path: 'archive',
+        component: PriceBookListComponent,
+        data: { permission: 'price-book-archive', label: 'Archive', archived: true },
+        title: 'Ledger | Archive',
+      },
+      {
         path: 'price-books/new',
         component: PriceBookEditorComponent,
         data: { permission: 'price-books', label: 'Price books', mode: 'create' },

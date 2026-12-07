@@ -17,7 +17,7 @@ import { Permission, ROLE_LABELS } from '../../../../shared/accounts/roles';
 interface NavItem {
   path: string;
   label: string;
-  icon: 'calculator' | 'price-tag' | 'users' | 'activity';
+  icon: 'calculator' | 'price-tag' | 'archive' | 'users' | 'activity';
   /** Absent: shown to every signed-in user. */
   permission?: Permission;
 }
@@ -30,6 +30,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     permission: 'calculator',
   },
   { path: '/price-books', label: 'Price books', icon: 'price-tag', permission: 'price-books' },
+  { path: '/archive', label: 'Archive', icon: 'archive', permission: 'price-book-archive' },
   { path: '/users', label: 'User accounts', icon: 'users', permission: 'users' },
   { path: '/activity', label: 'Activity log', icon: 'activity' },
 ];
@@ -73,9 +74,9 @@ export class ShellComponent {
       .subscribe(() => this.syncRoute());
   }
 
-  /** Opening Price books always re-reads them, even when that page is already showing. */
+  /** Opening Price books or the Archive always re-reads them, even when already showing. */
   navigated(path: string) {
-    if (path.startsWith('/price-books')) void this.pricing.reload();
+    if (path.startsWith('/price-books') || path === '/archive') void this.pricing.reload();
   }
 
   async signOut() {

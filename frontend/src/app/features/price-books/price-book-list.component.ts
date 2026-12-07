@@ -1,6 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { PriceBookService } from './price-book.service';
 import { PricingWorkspaceService } from './pricing-workspace.service';
@@ -25,8 +25,10 @@ import { archiveNotice, archiveQuestion } from './archive-notice';
 export class PriceBookListComponent implements OnInit {
   private readonly service = inject(PriceBookService);
   private readonly workspace = inject(PricingWorkspaceService);
+  /** The Archive page (Product Head and Admins): only archived books, to restore or delete. */
+  readonly archivedView = inject(ActivatedRoute).snapshot.data['archived'] === true;
   readonly query = signal('');
-  readonly status = signal<StatusFilter>('all');
+  readonly status = signal<StatusFilter>(this.archivedView ? 'archived' : 'all');
   readonly books = computed(() =>
     filterPriceBooks(this.service.books(), this.query(), this.status()),
   );
@@ -37,6 +39,14 @@ export class PriceBookListComponent implements OnInit {
   readonly noAccess = computed(
     () => this.loaded() && !this.access().all && this.service.books().length === 0,
   );
+  readonly emptyMessage = computed(() => {
+    if (this.noAccess())
+      return 'You do not have access to any price books yet. Ask your Product Head.';
+    if (!this.archivedView) return 'No price books match your filters.';
+    return this.query().trim()
+      ? 'No archived price books match your search.'
+      : 'No archived price books.';
+  });
   readonly notice = signal('');
   readonly error = signal('');
   /** One line per imported file; shown together with any files that failed. */

@@ -1,10 +1,15 @@
 <header class="page-heading">
   <div class="page-title">
-    <h1>Price books</h1>
-    <p>Create and manage selling and promotional price lists.</p>
+    @if (archivedView) {
+      <h1>Archived price books</h1>
+      <p>Price books taken out of the list. Restore one to use it again, or delete it for good.</p>
+    } @else {
+      <h1>Price books</h1>
+      <p>Create and manage selling and promotional price lists.</p>
+    }
   </div>
   <div class="heading-actions">
-    @if (access().canImport) {
+    @if (access().canImport && !archivedView) {
       <input
         #importInput
         type="file"
@@ -26,7 +31,7 @@
         {{ importing() ? 'Importing…' : 'Import ZenPOS price book' }}
       </button>
     }
-    @if (canCreate()) {
+    @if (canCreate() && !archivedView) {
       <a mat-flat-button class="heading-action" routerLink="/price-books/new"
         ><svg class="button-icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 3v10M3 8h10" /></svg
@@ -35,7 +40,13 @@
     }
   </div>
 </header>
-@if (access().canImport) {
+@if (archivedView) {
+  <p class="subtle import-hint">
+    An archived price book keeps its products, prices and Support, but it is hidden from Price
+    books, the calculator ignores it, and it can't be changed. Restoring puts it back as it was.
+    Deleting removes it for good.
+  </p>
+} @else if (access().canImport) {
   <p class="subtle import-hint">
     Import reads ZenPOS “Price Book” exports, one price book per file. A new Price ID creates a
     price book; an existing one is updated from the file and keeps the Support you entered. Saved
@@ -95,17 +106,20 @@
         [value]="query()"
         (input)="setQuery($event)"
     /></label>
-    <select aria-label="Status filter" class="status-filter" (change)="setStatus($event)">
-      <option value="all">All statuses</option>
-      <option value="active">Active</option>
-      <option value="inactive">Inactive</option>
-      @if (access().canArchive) {
-        <option value="archived">Archived</option>
-      }
-    </select>
+    <!-- Archived books have their own page (Archive, in the sidebar), so no Archived option. -->
+    @if (!archivedView) {
+      <select aria-label="Status filter" class="status-filter" (change)="setStatus($event)">
+        <option value="all">All statuses</option>
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+      </select>
+    }
   </div>
   <div class="table-scroll">
-    <table aria-label="Price books" class="price-book-table">
+    <table
+      [attr.aria-label]="archivedView ? 'Archived price books' : 'Price books'"
+      class="price-book-table"
+    >
       <thead>
         <tr>
           <th scope="col">Price Book ID</th>
@@ -236,16 +250,7 @@
                         [disabled]="busy() || isLocked(book)"
                         (click)="toggleArchive(book)"
                       >
-                        Archive</button
-                      ><button
-                        mat-button
-                        type="button"
-                        class="danger-action"
-                        [attr.aria-label]="'Delete ' + book.id"
-                        [disabled]="busy() || isLocked(book)"
-                        (click)="remove(book)"
-                      >
-                        Delete
+                        Archive
                       </button>
                     }
                     @if (access().canLock) {
@@ -266,13 +271,7 @@
           </tr>
         } @empty {
           <tr>
-            <td colspan="8" class="empty-table">
-              {{
-                noAccess()
-                  ? 'You do not have access to any price books yet. Ask your Product Head.'
-                  : 'No price books match your filters.'
-              }}
-            </td>
+            <td colspan="8" class="empty-table">{{ emptyMessage() }}</td>
           </tr>
         }
       </tbody>

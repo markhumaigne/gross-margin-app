@@ -1,5 +1,5 @@
 import { test, expect, Page } from '../fixtures';
-import { ACCOUNTS, editNetPrice, navigateInApp, signIn } from '../helpers';
+import { ACCOUNTS, apiToken, editNetPrice, navigateInApp, signIn } from '../helpers';
 
 /** Adds a product with its own details through Add products (manual entry). */
 async function addProduct(page: Page, values: Record<string, string>) {
@@ -69,9 +69,28 @@ test.describe('Price book list', () => {
     await expect(page.getByRole('row').filter({ hasText: 'PL000030' })).toContainText('Active');
   });
 
-  test('delete asks for confirmation and survives a reload', async ({ page }) => {
+  test('delete is only for archived books, asks for confirmation and survives a reload', async ({
+    page,
+  }) => {
     await signIn(page, ...ACCOUNTS.product);
     const row = page.getByRole('row').filter({ hasText: 'PL000030' });
+    // Price books has no Delete, and the API refuses to delete a book that isn't archived.
+    await expect(row).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Delete PL000030' })).toHaveCount(0);
+    const headers = { Authorization: `Bearer ${await apiToken(page, ...ACCOUNTS.product)}` };
+    const refused = await page.request.delete('/api/price-books/PL000030', { headers });
+    expect(refused.status()).toBe(400);
+    expect((await refused.json()).message).toBe(
+      'Price book PL000030 is not archived. Archive it before deleting it for good.',
+    );
+
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Archive PL000030' }).click();
+    await expect(row).toHaveCount(0);
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Archive', exact: true })
+      .click();
     page.once('dialog', (d) => d.dismiss());
     await page.getByRole('button', { name: 'Delete PL000030' }).click();
     await expect(row).toHaveCount(1);
@@ -84,7 +103,7 @@ test.describe('Price book list', () => {
     await expect(row).toHaveCount(0);
     await page.reload();
     await signIn(page, ...ACCOUNTS.product);
-    await expect(page.getByRole('table', { name: 'Price books' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Archived price books' })).toBeVisible();
     await expect(row).toHaveCount(0);
   });
 

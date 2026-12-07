@@ -361,10 +361,10 @@ export class PricingService {
   }
 
   /**
-   * Archives a book (a soft delete) or restores it. Only the archive changes, and on a restore the
-   * name if another book took it. An archived book is hidden from everyone but the Product Head and
-   * Admins, and the calculator ignores it, price and Support alike. A locked book can't be
-   * archived.
+   * Archives a book (a soft delete, which also deactivates it) or restores it (it comes back
+   * inactive). Only the archive and the status change, and on a restore the name if another book
+   * took it. An archived book is hidden from everyone but the Product Head and Admins, and the
+   * calculator ignores it, price and Support alike. A locked book can't be archived.
    */
   async setArchived(
     actor: UserAccount,
@@ -401,7 +401,10 @@ export class PricingService {
     return { book: book as PriceBook, pricing };
   }
 
-  /** Deletes a book for good, archived or not. Only the Product Head and Admins. */
+  /**
+   * Deletes an archived book for good (a book that isn't archived is refused: archive it first).
+   * Only the Product Head and Admins.
+   */
   async remove(actor: UserAccount, id: string): Promise<PricingSnapshot> {
     const { pricing } = await this.write(
       actor,
