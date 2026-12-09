@@ -54,7 +54,7 @@
         >Role
         <select formControlName="role">
           <option value="">All roles</option>
-          @for (role of roles; track role.value) {
+          @for (role of roles(); track role.value) {
             <option [value]="role.value">{{ role.label }}</option>
           }
         </select></label
@@ -64,7 +64,7 @@
       >Action
       <select formControlName="action">
         <option value="">All actions</option>
-        @for (group of actionGroups; track group.group) {
+        @for (group of actionGroups(); track group.group) {
           <optgroup [label]="group.group">
             @for (action of group.actions; track action.value) {
               <option [value]="action.value">{{ action.label }}</option>

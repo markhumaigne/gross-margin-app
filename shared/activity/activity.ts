@@ -1,5 +1,12 @@
 import { isIsoDate } from '../common/dates';
-import { activityScope, Role, ROLE_LABELS, teamRoles } from '../accounts/roles';
+import {
+  activityScope,
+  hasPermission,
+  Permission,
+  Role,
+  ROLE_LABELS,
+  teamRoles,
+} from '../accounts/roles';
 import type { UserAccount } from '../accounts/user-accounts';
 
 /** Every action the activity log records, grouped for the Activity page's filter. */
@@ -156,6 +163,43 @@ export function canSeeActivity(
     entry.actorRole !== null &&
     visibility.roles.includes(entry.actorRole)
   );
+}
+
+type ActivityGroup = (typeof ACTIVITY_ACTIONS)[ActivityAction]['group'];
+
+/**
+ * The permission every action of a group needs; the other groups are open to everyone. A refused
+ * request is logged as `auth.access-denied`, so nobody without the permission has these entries.
+ */
+const GROUP_PERMISSIONS: Partial<Record<ActivityGroup, Permission>> = {
+  Accounts: 'users',
+  Calculator: 'calculator',
+  'Price books': 'price-books',
+};
+
+/**
+ * The actions a viewer's action filter offers: a group only when someone whose entries they see
+ * has its permission. So the Accounting Head gets no Accounts or Price books actions, and the
+ * Product Head and product staff no Calculator actions.
+ */
+export function filterableActions(role: Role): ActivityAction[] {
+  const seen = filterableRoles(role);
+  return (Object.keys(ACTIVITY_ACTIONS) as ActivityAction[]).filter((action) => {
+    const needed = GROUP_PERMISSIONS[ACTIVITY_ACTIONS[action].group];
+    return !needed || seen.some((r) => hasPermission(r, needed));
+  });
+}
+
+/**
+ * The roles a viewer's role filter offers, in the usual order: every role for viewers who see
+ * every entry, otherwise their own and the roles they manage. Retired roles such as
+ * 'product-team' are left out, as they are for every viewer.
+ */
+export function filterableRoles(role: Role): Role[] {
+  const all = Object.keys(ROLE_LABELS) as Role[];
+  if (activityScope(role) === 'all') return all;
+  const seen = [role, ...teamRoles(role)];
+  return all.filter((r) => seen.includes(r));
 }
 
 /**

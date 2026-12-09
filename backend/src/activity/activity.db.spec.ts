@@ -264,19 +264,30 @@ test('failed sign-ins are logged with the username that was tried', async () => 
   }
 });
 
-test('Admin and Accounting Head see every entry; others see only their own', async () => {
+test('Admins see every entry; others, the Accounting Head included, see only their own', async () => {
   const { db, activity, pricing, accounts, admin, accountant, product, since } = await setup();
   try {
     await pricing.setActive(product, 'PL000030', false);
     await accounts.setActive(admin, 'u-4', true);
+    await db.activityLog.create({
+      data: entryData({
+        actorId: 'u-2',
+        actorUsername: 'accounting',
+        actorName: 'Demo Accountant',
+        actorRole: 'accounting-head',
+        action: 'calculator.calculated',
+        targets: ['sales.xlsx'],
+      }),
+    });
     const today = since.toISOString().slice(0, 10);
     const filter = { from: today };
     const ids = async (viewer: UserAccount) =>
       (await activity.list(viewer, filter)).entries
         .filter((e) => new Date(e.occurredAt) >= since)
         .map((e) => e.actorUsername);
-    assert.deepEqual(await ids(admin), ['admin', 'productmanager']);
-    assert.deepEqual(await ids(accountant), ['admin', 'productmanager']);
+    assert.deepEqual(await ids(admin), ['accounting', 'admin', 'productmanager']);
+    // The Accounting Head stays out of the product side's activity, and the Admin's.
+    assert.deepEqual(await ids(accountant), ['accounting']);
     assert.deepEqual(await ids(product), ['productmanager']);
     // The API refuses someone else's entry as "not found", not just the screen.
     const adminEntry = (await newEntries(db, since)).find((e) => e.actorId === 'u-1')!;
@@ -284,6 +295,16 @@ test('Admin and Accounting Head see every entry; others see only their own', asy
       activity.find(product, adminEntry.id.toString()),
       (e: { status?: number }) => e.status === 404,
     );
+    const productEntry = (await newEntries(db, since)).find((e) => e.actorId === 'u-4')!;
+    await assert.rejects(
+      activity.find(accountant, productEntry.id.toString()),
+      (e: { status?: number }) => e.status === 404,
+    );
+    assert.ok(
+      (await activity.entriesForExport(accountant, filter)).every((r) => r.actorId === 'u-2'),
+    );
+    const accountantSees = (await activity.people(accountant)).map((p) => p.username);
+    assert.ok(!accountantSees.includes('productmanager') && !accountantSees.includes('admin'));
     assert.equal((await activity.find(admin, adminEntry.id.toString())).actorUsername, 'admin');
     const exported = await activity.entriesForExport(product, filter);
     assert.ok(exported.length >= 1);

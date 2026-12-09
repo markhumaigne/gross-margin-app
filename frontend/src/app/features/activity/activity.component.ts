@@ -16,6 +16,8 @@ import {
   ActivityResult,
   ActivitySummary,
   actionLabel,
+  filterableActions,
+  filterableRoles,
   formatManilaTime,
 } from '../../../../../shared/activity/activity';
 import { activityScope, Role, ROLE_LABELS, roleLabel } from '../../../../../shared/accounts/roles';
@@ -26,15 +28,15 @@ interface ActionGroup {
 }
 
 /** The action filter's options, in catalog order, grouped as on the server. */
-const ACTION_GROUPS: ActionGroup[] = Object.entries(ACTIVITY_ACTIONS).reduce<ActionGroup[]>(
-  (groups, [value, { label, group }]) => {
+function actionGroups(actions: readonly ActivityAction[]): ActionGroup[] {
+  return actions.reduce<ActionGroup[]>((groups, value) => {
+    const { label, group } = ACTIVITY_ACTIONS[value];
     let current = groups.find((g) => g.group === group);
     if (!current) groups.push((current = { group, actions: [] }));
-    current.actions.push({ value: value as ActivityAction, label });
+    current.actions.push({ value, label });
     return groups;
-  },
-  [],
-);
+  }, []);
+}
 
 const SCOPE_NOTES = {
   all: "You see every account's activity.",
@@ -65,11 +67,19 @@ export class ActivityComponent {
   readonly roleLabels = ROLE_LABELS;
   /** Also names roles that no longer exist, such as Product Team on older entries. */
   readonly roleLabel = roleLabel;
-  readonly roles = Object.entries(ROLE_LABELS).map(([value, label]) => ({
-    value: value as Role,
-    label,
-  }));
-  readonly actionGroups = ACTION_GROUPS;
+  /** Only roles whose entries this viewer can see: the Product Head gets their team's roles. */
+  readonly roles = computed(() => {
+    const role = this.auth.role();
+    return (role ? filterableRoles(role) : []).map((value) => ({
+      value,
+      label: ROLE_LABELS[value],
+    }));
+  });
+  /** Only actions that can appear in this viewer's log, e.g. no Price books for the Accounting Head. */
+  readonly actionGroups = computed(() => {
+    const role = this.auth.role();
+    return actionGroups(role ? filterableActions(role) : []);
+  });
   readonly resultLabels = ACTIVITY_RESULT_LABELS;
   readonly actionLabel = actionLabel;
   readonly time = formatManilaTime;

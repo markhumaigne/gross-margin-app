@@ -6,6 +6,8 @@ import {
   activityQuery,
   activityVisibility,
   canSeeActivity,
+  filterableActions,
+  filterableRoles,
   formatManilaTime,
   manilaDateRange,
   validateActivityFilter,
@@ -13,9 +15,9 @@ import {
 import { manilaFileStamp } from '../common/dates';
 import { activityScope, ROLE_LABELS } from '../accounts/roles';
 
-test('Admin and Accounting Head see every entry; product staff only their own', () => {
+test('Admins see every entry; the Accounting Head and product staff only their own', () => {
   assert.equal(activityScope('admin'), 'all');
-  assert.equal(activityScope('accounting-head'), 'all');
+  assert.equal(activityScope('accounting-head'), 'own');
   assert.equal(activityScope('product-head'), 'team');
   assert.equal(activityScope('product-manager'), 'own');
   assert.equal(activityScope('product-assistant'), 'own');
@@ -26,6 +28,13 @@ test('Admin and Accounting Head see every entry; product staff only their own', 
   assert.ok(canSeeActivity(own, { actorId: 'u-4', actorRole: 'product-manager' }));
   assert.ok(!canSeeActivity(own, { actorId: 'u-1', actorRole: 'admin' }));
   assert.ok(!canSeeActivity(own, { actorId: null, actorRole: null }));
+  // The Accounting Head stays out of the product side's entries, and an Admin's.
+  const accounting = activityVisibility({ id: 'u-2', role: 'accounting-head' });
+  assert.deepEqual(accounting, { kind: 'own', actorId: 'u-2' });
+  assert.ok(canSeeActivity(accounting, { actorId: 'u-2', actorRole: 'accounting-head' }));
+  assert.ok(!canSeeActivity(accounting, { actorId: 'u-3', actorRole: 'product-head' }));
+  assert.ok(!canSeeActivity(accounting, { actorId: 'u-4', actorRole: 'product-manager' }));
+  assert.ok(!canSeeActivity(accounting, { actorId: 'u-1', actorRole: 'admin' }));
   assert.ok(
     canSeeActivity(activityVisibility({ id: 'u-1', role: 'admin' }), {
       actorId: null,
@@ -55,6 +64,31 @@ test('the Product Head sees their team and earlier Product Heads, not Admins', (
   assert.ok(canSeeActivity(head, { actorId: 'u-8', actorRole: 'product-head' }));
   assert.ok(!canSeeActivity(head, { actorId: 'u-1', actorRole: 'admin' }));
   assert.ok(!canSeeActivity(head, { actorId: 'u-2', actorRole: 'accounting-head' }));
+});
+
+test('the action filter offers only the groups of actions the viewer can see', () => {
+  const groups = (role: keyof typeof ROLE_LABELS) => [
+    ...new Set(filterableActions(role).map((action) => ACTIVITY_ACTIONS[action].group)),
+  ];
+  assert.deepEqual(filterableActions('admin'), Object.keys(ACTIVITY_ACTIONS));
+  assert.deepEqual(groups('accounting-head'), ['Sign-in', 'Calculator', 'Activity log']);
+  assert.deepEqual(groups('product-head'), ['Sign-in', 'Accounts', 'Price books', 'Activity log']);
+  for (const role of ['product-manager', 'product-assistant'] as const)
+    assert.deepEqual(groups(role), ['Sign-in', 'Price books', 'Activity log'], role);
+  // A whole group goes or stays: the Accounting Head still gets every calculator action.
+  assert.ok(filterableActions('accounting-head').includes('calculator.config-exported'));
+});
+
+test('the role filter offers only roles whose entries the viewer can see', () => {
+  assert.deepEqual(filterableRoles('admin'), Object.keys(ROLE_LABELS));
+  assert.deepEqual(filterableRoles('accounting-head'), ['accounting-head']);
+  assert.deepEqual(filterableRoles('product-head'), [
+    'product-head',
+    'product-manager',
+    'product-assistant',
+  ]);
+  assert.deepEqual(filterableRoles('product-manager'), ['product-manager']);
+  assert.deepEqual(filterableRoles('product-assistant'), ['product-assistant']);
 });
 
 test('dates are Philippine calendar days: from local midnight to the next one', () => {
