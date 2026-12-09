@@ -11,6 +11,11 @@ export function requireRuntimeEnv(env: Env = process.env): void {
     throw new Error('Invalid server configuration: ' + problems.join('; ') + '.');
 }
 
+/** The address the API listens on: only this machine, unless HOST says otherwise (0.0.0.0 in a container). */
+export function listenHost(env: Env = process.env): string {
+  return env['HOST']?.trim() || '127.0.0.1';
+}
+
 /** The `schema` parameter of a connection string; Postgres defaults to `public`. */
 export function schemaOf(url: string): string {
   try {
