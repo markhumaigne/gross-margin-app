@@ -85,6 +85,58 @@ npm run build
 
 Build output: backend/dist and frontend/dist/browser. Run a compiled API with npm run start:prod -w backend. A separately hosted frontend must forward /api to the local API; npm start handles this automatically for development.
 
+The API listens on 127.0.0.1 only. Set `HOST` (for example `HOST=0.0.0.0`) to listen on other addresses; the Docker image does this.
+
+## Deploying with Docker
+
+`deploy/compose.yaml` runs the app on a server where Traefik already serves other sites (such as n8n) over HTTPS. It builds three containers from the root `Dockerfile`:
+
+| Container | What it does                                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `migrate` | Applies new migrations (`prisma migrate deploy`) and exits. It runs before every start of the API.                            |
+| `api`     | The API on port 3000. Only `web` can reach it.                                                                                |
+| `web`     | nginx with the Angular build. It forwards `/api` to the API and is the only container on Traefik's network.                   |
+
+The data stays in Supabase; nothing on the server stores any.
+
+On the server (Docker with Compose v2):
+
+1. Point the domain's DNS A record at the server. Traefik needs this to get the HTTPS certificate.
+2. Clone the repository and create the settings file:
+
+   ```bash
+   git clone https://github.com/markhumaigne/gross-margin-app.git
+   cd gross-margin-app/deploy
+   cp .env.example .env
+   ```
+
+   Fill in `.env`: the domain, the network, entrypoint and certificate resolver of the Traefik already on the server (`.env.example` shows how to find them), the Supabase pooler connection strings and a new `AUTH_SECRET`. Put each value in single quotes, so that a `$` in a password is kept.
+
+3. Build and start:
+
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+   `migrate` should show `Exited (0)` and `api` `healthy`. Then `https://<domain>/api/health` returns `{"status":"ok"}`.
+
+To update, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
+
+- **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading.
+- **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. On a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
+
+  ```bash
+  # on the other machine, in deploy/ with a filled-in .env
+  docker compose build
+  docker save gross-margin-app/migrate gross-margin-app/api gross-margin-app/web | gzip > gross-margin-app.tar.gz
+  # on the server, after copying the file
+  gunzip -c gross-margin-app.tar.gz | docker load
+  docker compose up -d
+  ```
+
+- **Seeded accounts.** The server never seeds. Don't run `db:seed` against a database a public site uses unless you reset the demo passwords straight after: they are published in this README.
+
 ## Use the calculator
 
 1. Upload a Sales Report (.xlsx or .xls, up to 10 MB).
@@ -505,6 +557,7 @@ frontend/src/app/core/              Shell, sign-in and access-denied pages, auth
 frontend/test/                      Test runner for the shared/ and frontend/src checks (ts-node)
 e2e/                                Playwright fixtures and helpers
 sample-data/                        Instructions; private files are not bundled
+Dockerfile, deploy/                 Docker images, the Compose file and nginx settings (Deploying with Docker)
 ```
 
 **Where checks go.** Put a check beside the file it tests: `price-access.spec.ts` next to `price-access.ts`. Import `test` from `shared/testing/harness`. The runners find these files on their own, so nothing needs registering:
