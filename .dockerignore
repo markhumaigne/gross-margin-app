@@ -1,0 +1,27 @@
+**/node_modules
+**/dist
+**/.angular
+**/.npm-cache
+**/*.tsbuildinfo
+backend/src/generated
+
+**/.env
+**/.env.*
+!**/.env.example
+
+**/*.xlsx
+**/*.xls
+**/*.log
+
+.git
+.claude
+.superpowers
+.tmp
+docs
+e2e
+output
+sample-data
+test-results
+playwright-report
+example output of Zenpos Price book
+example output of Zenpos Sales report
