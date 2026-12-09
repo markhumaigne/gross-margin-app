@@ -124,6 +124,7 @@ On the server (Docker with Compose v2):
 To update, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading.
+- **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. With the default, reports up to about 22,000 rows work. A larger one stops the API with "JavaScript heap out of memory" in `docker compose logs api`, and the API restarts. Raise the limit only if the server has that much memory free beside everything else it runs.
 - **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. On a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
 
   ```bash
