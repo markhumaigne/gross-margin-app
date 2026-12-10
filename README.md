@@ -164,7 +164,7 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 | ZenPOS price book files                                                | No                    | Read in the browser; only the resulting price book is saved.        |
 | Bank-rate settings (rates, banks, branches, aliases)                   | No                    | Local JSON defaults plus your session edits; use Export settings.   |
 
-Sign-in uses a token valid for 12 hours that the browser keeps in memory only. Refreshing the page signs you out and clears the uploaded report, but accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
+Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sessionStorage. Refreshing the page keeps you signed in on the same page but clears the uploaded report; signing out or closing the tab ends the session. Accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
 
 ### Seeded accounts and access
 
@@ -498,7 +498,7 @@ Export is signed with a random in-memory HMAC key. Modified results or results f
 
 ## Limits and data handling
 
-Uploads and reports stay in memory and are never written to the database. The browser retains the calculator session until reload, and the sign-in token lives in memory only. Only an explicit download saves a file. Responses use Cache-Control: no-store. No localStorage or cookies are used.
+Uploads and reports stay in memory and are never written to the database. The browser retains the calculator session until reload. The sign-in token is the only thing kept in browser storage: sessionStorage, until you sign out or close the tab. Only an explicit download saves a file. Responses use Cache-Control: no-store. No localStorage or cookies are used.
 
 Limits: one file per request, 10 MB/file, 30 worksheets, 50,000 rows, 200 columns, 100 MB expanded ZIP content, 2,000 ZIP entries and 100 MB serialized result (a 17-day, 43,240-row ZenPOS export produces about 56 MB; a one-day export about 4 MB). Password-protected files are unsupported. Only genuine Excel ZIP/OLE content is accepted. Split larger reports into batches.
 
@@ -526,7 +526,7 @@ $env:SAMPLE_SALES="C:/Users/Daveee/Downloads/Sales Report.xlsx"
 npm run test:e2e
 ```
 
-Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, lock, archive, restore and delete, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
+Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, staying signed in after a refresh, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, lock, archive, restore and delete, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
 
 `npm test` also runs the checks in `shared/` and `frontend/src/`: money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 

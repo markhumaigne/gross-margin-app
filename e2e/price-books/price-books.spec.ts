@@ -102,7 +102,6 @@ test.describe('Price book list', () => {
     await expect(page.getByRole('status')).toHaveText('PL000030 deleted.');
     await expect(row).toHaveCount(0);
     await page.reload();
-    await signIn(page, ...ACCOUNTS.product);
     await expect(page.getByRole('table', { name: 'Archived price books' })).toBeVisible();
     await expect(row).toHaveCount(0);
   });
@@ -339,7 +338,6 @@ test.describe('Price IDs and ZenPOS import', () => {
     await expect(page.getByRole('status')).toContainText('PS000015 created: 3 products');
     await expect(page.getByRole('status')).toContainText('PI000004 created: 3 products');
     await page.reload();
-    await signIn(page, ...ACCOUNTS.product);
     await expect(page.getByRole('row').filter({ hasText: 'PS000015' })).toContainText(
       'Demo Headset Promo',
     );

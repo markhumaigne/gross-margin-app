@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import type { LoginRequest, LoginResponse } from '../../../../shared/accounts/api';
 import { Result } from '../../../../shared/common/result';
@@ -7,18 +7,22 @@ import { hasPermission, Permission } from '../../../../shared/accounts/roles';
 import { UserAccount } from '../../../../shared/accounts/user-accounts';
 import { apiResult } from './api-result';
 import { KeepAliveRouteReuseStrategy } from './keep-alive-route-reuse.strategy';
+import { SavedToken } from './saved-token';
 
 export const LOGOUT_URL = '/api/auth/logout';
+export const ME_URL = '/api/auth/me';
 
 /**
- * Signs in through the API. The token is held in memory only: a page refresh signs the user
- * out by design, and nothing is written to browser storage.
+ * Signs in through the API. The token is kept in this tab's sessionStorage, so a refresh keeps
+ * the user signed in (restore() runs before the first page opens); signing out or closing the
+ * tab ends the session.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly keptPages = inject(KeepAliveRouteReuseStrategy);
-  private token: string | null = null;
+  private readonly saved = new SavedToken(() => sessionStorage);
+  private token: string | null = this.saved.read();
   private readonly user = signal<UserAccount | null>(null);
 
   readonly currentUser = this.user.asReadonly();
@@ -36,13 +40,30 @@ export class AuthService {
     if (!result.ok) return result;
     this.keptPages.clear();
     this.token = result.value.token;
+    this.saved.save(this.token);
     this.user.set(result.value.user);
     return { ok: true, value: result.value.user };
+  }
+
+  /**
+   * After a refresh: signs back in with the saved token. Runs before the first page opens, so the
+   * guards see the user, or send a token the server refuses (expired, password reset, account
+   * deactivated) to the sign-in page with the page to return to.
+   */
+  async restore(): Promise<void> {
+    if (!this.token || this.user()) return;
+    try {
+      this.user.set(await firstValueFrom(this.http.get<UserAccount>(ME_URL)));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401) this.logout();
+      // Otherwise the API could not answer: this load starts signed out, the next refresh retries.
+    }
   }
 
   /** Ends the session in this browser only (e.g. after the server refused the token). */
   logout(): void {
     this.token = null;
+    this.saved.clear();
     this.user.set(null);
   }
 
