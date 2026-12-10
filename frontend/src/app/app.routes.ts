@@ -4,6 +4,7 @@ import { ShellComponent } from './core/shell.component';
 import { LoginComponent } from './core/login.component';
 import { ForbiddenComponent } from './core/forbidden.component';
 import { DashboardComponent } from './features/calculator/dashboard.component';
+import { AccountsComponent } from './features/accounts/accounts.component';
 import { UsersComponent } from './features/accounts/users.component';
 import { ActivityComponent } from './features/activity/activity.component';
 import { PriceBookListComponent } from './features/price-books/price-book-list.component';
@@ -60,6 +61,13 @@ export const routes: Routes = [
         component: PriceBookEditorComponent,
         data: { permission: 'price-books', label: 'Price books', mode: 'edit' },
         title: 'Ledger | Edit Price Book',
+      },
+      {
+        // Every account with its row actions; creating accounts is on User accounts.
+        path: 'accounts',
+        component: AccountsComponent,
+        data: { permission: 'users', label: 'Accounts' },
+        title: 'Ledger | Accounts',
       },
       {
         path: 'users',
