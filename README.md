@@ -224,7 +224,7 @@ Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sess
 | productmanager   | ProductManager123!   | Product Manager   | Every PL price book |
 | productassistant | ProductAssistant123! | Product Assistant | PL000013 only       |
 
-These passwords are public (they are in this README and the source). Before real use, sign in as `admin` and, on **User accounts**, reset each seeded account's password (**Password**) and change its name to the real person's (**Name**), or add new accounts and deactivate the seeded ones.
+These passwords are public (they are in this README and the source). Before real use, sign in as `admin` and, on **Accounts**, reset each seeded account's password (**Password**) and change its name to the real person's (**Name**), or add new accounts on **User accounts** and deactivate the seeded ones on **Accounts**.
 
 | Module                                                       | Admin | Accounting Head | Product Head | Product Manager / Assistant |
 | ------------------------------------------------------------ | ----- | --------------- | ------------ | --------------------------- |
@@ -234,14 +234,15 @@ These passwords are public (they are in this README and the source). Before real
 | Lock and unlock price books                                  | ✓     | –               | ✓            | –                           |
 | Archive, restore and delete price books                      | ✓     | –               | ✓            | –                           |
 | Archive (`/archive`, archived price books)                   | ✓     | –               | ✓            | –                           |
-| User accounts (`/users`)                                     | all   | –               | their team   | –                           |
+| Accounts (`/accounts`, list and manage accounts)             | all   | –               | their team   | –                           |
+| User accounts (`/users`, add accounts)                       | all   | –               | their team   | –                           |
 | Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
-The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role under **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
+The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role on **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
 
 ### Product Head, Product Managers and Product Assistants
 
-The **Product Head** manages the product side. On **User accounts** they see only their Product Managers and Product Assistants and can:
+The **Product Head** manages the product side. They add accounts on **User accounts**, and on **Accounts** they see only their Product Managers and Product Assistants. They can:
 
 - **add** an account (the person's name is required, and it shows everywhere the account appears: the user list, "updated by" on price books and the activity log);
 - choose its **price book access**: any of the Price ID types **PS** (external promotion with supplier support), **PI** (internal promotion) and **PL** (managed price), and/or specific Price IDs such as PS000015;
@@ -299,13 +300,13 @@ npx prisma migrate resolve --rolled-back 20261202000000_product_roles
 npm run db:deploy -w backend
 ```
 
-The new Product Managers start with no price book access; the Product Head gives it on **User accounts**.
+The new Product Managers start with no price book access; the Product Head gives it on **Accounts** (**Access**).
 
-After deploying, sign in as an Admin and, on **User accounts**, reset the Product Head's password and set its name to the person who uses it.
+After deploying, sign in as an Admin and, on **Accounts**, reset the Product Head's password and set its name to the person who uses it.
 
 ### Activity log
 
-Every signed-in user has **Activity log** (`/activity`) in the sidebar. It lists log entries newest first: the date and time (stored in UTC, shown in Philippine time), who acted (username, name and role **as they were at the time**), the action, the records it affected (Price IDs, usernames or file names) and whether it succeeded or was refused. Click an entry to see its full before and after values, e.g. a Net Price going from ₱2,795.00 to ₱2,495.00 or a role going from Product Manager to Admin. **Activity** on a row of **User accounts** opens the log filtered to that person (`/activity?person=<username>`). Filter by person, role, action, record (an exact Price ID, username or file name), date range and result. The role and action lists offer only what can appear in that viewer's log: the Product Head's role list has only Product Head, Product Manager and Product Assistant; the Accounting Head's action list has only sign-in, Calculator and activity log actions; and the Product Head and product staff get no Calculator actions. **Export to Excel** downloads the filtered list (and is itself logged).
+Every signed-in user has **Activity log** (`/activity`) in the sidebar. It lists log entries newest first: the date and time (stored in UTC, shown in Philippine time), who acted (username, name and role **as they were at the time**), the action, the records it affected (Price IDs, usernames or file names) and whether it succeeded or was refused. Click an entry to see its full before and after values, e.g. a Net Price going from ₱2,795.00 to ₱2,495.00 or a role going from Product Manager to Admin. **Activity** on a row of **Accounts** opens the log filtered to that person (`/activity?person=<username>`). Filter by person, role, action, record (an exact Price ID, username or file name), date range and result. The role and action lists offer only what can appear in that viewer's log: the Product Head's role list has only Product Head, Product Manager and Product Assistant; the Accounting Head's action list has only sign-in, Calculator and activity log actions; and the Product Head and product staff get no Calculator actions. **Export to Excel** downloads the filtered list (and is itself logged).
 
 Who sees what is decided by the API, not just the screen (`shared/accounts/roles.ts`): Admins see every account's entries; the Product Head sees their own, their Product Managers' and Product Assistants', and earlier Product Heads'; everyone else, the Accounting Head included, sees only their own, so accounting never sees the product side's activity.
 

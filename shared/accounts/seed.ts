@@ -7,7 +7,7 @@ export interface SeedUser extends UserAccount {
 
 /**
  * The seeded starter accounts. Their passwords are public development passwords (see README);
- * reset them (User accounts → Reset password) before any real use.
+ * reset them (Accounts → Password) before any real use.
  */
 export const SEED_USERS: readonly SeedUser[] = [
   {

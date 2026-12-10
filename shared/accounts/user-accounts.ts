@@ -90,7 +90,7 @@ function checkName(name: string): string | null {
   return null;
 }
 
-/** The roles whose accounts `role` may see and manage on User accounts. */
+/** The roles whose accounts `role` may see and manage on Accounts. */
 export function manageableRoles(role: Role): readonly Role[] {
   return MANAGEABLE[role];
 }
@@ -104,7 +104,7 @@ export function canManageAccount(actor: AccountActor, target: Pick<UserAccount, 
   return MANAGEABLE[actor.role].includes(target.role);
 }
 
-/** The accounts the actor sees on User accounts. */
+/** The accounts the actor sees on Accounts. */
 export function visibleAccounts(actor: AccountActor, users: readonly UserAccount[]): UserAccount[] {
   return users.filter((u) => canManageAccount(actor, u));
 }

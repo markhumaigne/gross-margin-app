@@ -14,7 +14,8 @@ test('Admin transfers the Accounting Head role; exactly one holder remains', asy
   await expect(page.getByRole('status')).toHaveText(
     'Demo Product Manager is now the Accounting Head. Demo Accountant is now Product Manager.',
   );
-  const table = page.getByRole('table', { name: 'User accounts' });
+  await navigateInApp(page, '/accounts');
+  const table = page.getByRole('table', { name: 'Accounts' });
   await expect(table.getByText('Accounting Head', { exact: true })).toHaveCount(1);
   await expect(page.getByLabel('Role for accounting')).toHaveValue('product-manager');
   await signOut(page);
@@ -27,7 +28,7 @@ test('Admin transfers the Accounting Head role; exactly one holder remains', asy
 
 test('Accounting Head cannot be assigned through the role select', async ({ page }) => {
   await signIn(page);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await expect(page.getByLabel('Role for productmanager').locator('option')).toHaveText([
     'Admin',
     'Product Manager',
@@ -76,7 +77,7 @@ test('double-clicking Add account creates one account', async ({ page }) => {
 
 test('self-deactivation is refused; deactivated accounts cannot sign in', async ({ page }) => {
   await signIn(page);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await page.getByRole('button', { name: 'Deactivate admin' }).click();
   await expect(page.getByRole('alert')).toHaveText(/You cannot deactivate your own account\./);
   await page.getByRole('button', { name: 'Deactivate productteam' }).click();
@@ -94,7 +95,7 @@ test('self-deactivation is refused; deactivated accounts cannot sign in', async 
 
 test('a failed role change keeps the stored role', async ({ page }) => {
   await signIn(page);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await page.getByLabel('Role for admin').selectOption({ label: 'Product Manager' });
   await expect(page.getByRole('alert')).toHaveText(/You cannot remove your own Admin role\./);
   await expect(page.getByLabel('Role for admin')).toHaveValue('admin');
@@ -108,7 +109,7 @@ test('a deactivated user is signed out on their next request', async ({ browser 
     await expect(pageA).toHaveURL(/\/price-books$/);
     const pageB = await context.newPage();
     await signIn(pageB);
-    await navigateInApp(pageB, '/users');
+    await navigateInApp(pageB, '/accounts');
     await pageB.getByRole('button', { name: 'Deactivate productmanager' }).click();
     await expect(pageB.getByRole('status')).toHaveText('Demo Product Manager deactivated.');
     await pageA.getByRole('link', { name: 'Price books' }).click();
