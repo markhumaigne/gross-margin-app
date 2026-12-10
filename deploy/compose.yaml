@@ -1,7 +1,8 @@
 # Runs the app behind a Traefik that already runs on the server (for example the one in front of n8n).
 # Only the web container joins Traefik's network; the API is reachable only from the web container.
 # Fill in deploy/.env (see .env.example), then from this folder: docker compose up -d --build
-# See "Deploying with Docker" in the README.
+# After that, each merge to main updates the server: the images are built on GitHub and pulled here
+# (.github/workflows/deploy.yml). See "Deploying with Docker" and "Automatic deploys" in the README.
 
 name: gross-margin-app
 
@@ -11,7 +12,7 @@ services:
     build:
       context: ..
       target: migrate
-    image: gross-margin-app/migrate
+    image: ghcr.io/markhumaigne/gross-margin-app-migrate
     environment:
       DIRECT_URL: ${DIRECT_URL:?Set DIRECT_URL in deploy/.env}
     restart: "no"
@@ -21,7 +22,7 @@ services:
     build:
       context: ..
       target: api
-    image: gross-margin-app/api
+    image: ghcr.io/markhumaigne/gross-margin-app-api
     # A large report can need over 1 GB. The cap makes the API, not a neighbour such as n8n, the
     # process that runs out of memory; Node sizes its heap to it. See API_MEMORY_LIMIT in .env.example.
     mem_limit: ${API_MEMORY_LIMIT:-768m}
@@ -51,7 +52,7 @@ services:
     build:
       context: ..
       target: web
-    image: gross-margin-app/web
+    image: ghcr.io/markhumaigne/gross-margin-app-web
     depends_on:
       api:
         condition: service_healthy
