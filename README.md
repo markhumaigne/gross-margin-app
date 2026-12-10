@@ -121,22 +121,68 @@ On the server (Docker with Compose v2):
 
    `migrate` should show `Exited (0)` and `api` `healthy`. Then `https://<domain>/api/health` returns `{"status":"ok"}`.
 
-To update, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
+After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading.
 - **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. With the default, reports up to about 22,000 rows work. A larger one stops the API with "JavaScript heap out of memory" in `docker compose logs api`, and the API restarts. Raise the limit only if the server has that much memory free beside everything else it runs.
-- **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. On a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
+- **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. Automatic deploys build on GitHub instead. To update by hand on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
 
   ```bash
   # on the other machine, in deploy/ with a filled-in .env
   docker compose build
-  docker save gross-margin-app/migrate gross-margin-app/api gross-margin-app/web | gzip > gross-margin-app.tar.gz
+  docker save $(docker compose config --images) | gzip > gross-margin-app.tar.gz
   # on the server, after copying the file
   gunzip -c gross-margin-app.tar.gz | docker load
   docker compose up -d
   ```
 
 - **Seeded accounts.** The server never seeds. Don't run `db:seed` against a database a public site uses unless you reset the demo passwords straight after: they are published in this README.
+
+### Automatic deploys
+
+`.github/workflows/deploy.yml` (**Test and deploy** in the repository's Actions tab):
+
+- **On every pull request:** it runs `npm test` and builds the three images, to check they still build. Nothing is deployed.
+- **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Then it signs in to the server over SSH and runs `deploy/update-server.sh` there:
+  1. `git pull`
+  2. pull the new images
+  3. `docker compose up -d`, which runs `migrate` first, then waits for a healthy `api` before starting `web`
+  4. remove this app's old images
+
+If the tests or a build fail, the server isn't touched. If `migrate` fails or the API doesn't become healthy, the run fails and shows why. Merges deploy one at a time, in order.
+
+Every deploy restarts the API. The site is unavailable for up to a minute, and anyone in the middle of a calculation has to calculate again before downloading. Merge when nobody is working on a report. New migrations run against the live database as soon as the pull request is merged.
+
+**Set up once:**
+
+1. **Make a key just for deploys**, on your own computer:
+
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C "gross-margin-app deploy" -f gross-margin-deploy
+   ```
+
+   Add the contents of `gross-margin-deploy.pub` as a new line in `~/.ssh/authorized_keys` of the server account that runs the app. That account must be able to run `docker` without `sudo` (be in the `docker` group) and `git pull` in the clone.
+
+2. **Add the repository secrets** (GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret):
+
+   | Secret               | Value                                                                                    |
+   | -------------------- | ---------------------------------------------------------------------------------------- |
+   | `DEPLOY_HOST`        | The server's address, e.g. `203.0.113.10`                                                |
+   | `DEPLOY_USER`        | The server account from step 1                                                           |
+   | `DEPLOY_PATH`        | The clone's `deploy` folder on the server, e.g. `/home/<user>/gross-margin-app/deploy`   |
+   | `DEPLOY_SSH_KEY`     | The whole contents of `gross-margin-deploy` (the private key, without `.pub`)            |
+   | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan <server address>`, so GitHub can tell it's your server        |
+   | `DEPLOY_PORT`        | Only if SSH doesn't use port 22                                                          |
+
+   With the GitHub CLI, from the folder holding the key: `gh secret set DEPLOY_SSH_KEY < gross-margin-deploy` and `ssh-keyscan <server address> | gh secret set DEPLOY_KNOWN_HOSTS`. Then delete the private key file from your computer: GitHub keeps the only copy it needs.
+
+3. **GitHub must reach the server over SSH**: the server's SSH port has to be open to the internet. If it only accepts connections from certain addresses, automatic deploys won't work.
+
+After the first automatic deploy, remove the images the server built before: `docker image rm gross-margin-app/migrate gross-margin-app/api gross-margin-app/web`.
+
+**Deploy again** without a new merge: Actions → **Test and deploy** → **Run workflow** on `main`.
+
+**Undo a deploy:** revert the pull request on GitHub (its **Revert** button) and merge the revert. That deploys the previous code. Migrations are not undone.
 
 ## Use the calculator
 
