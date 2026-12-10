@@ -12,7 +12,7 @@ export const ACCOUNTS = {
 } as const;
 
 export async function signIn(page: Page, username = 'admin', password = 'Admin123!') {
-  // Reuse the sign-in page after signOut: account changes are still held in memory.
+  // Reuse the sign-in page after signOut instead of loading the app again.
   if (!/\/login(\?|$)/.test(page.url())) await page.goto('/login');
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -21,8 +21,8 @@ export async function signIn(page: Page, username = 'admin', password = 'Admin12
 }
 
 /**
- * Navigates without reloading the page. A full page.goto would reset the in-memory session and
- * account changes and uploaded reports, so this lets the Angular router handle it (guards included).
+ * Navigates without reloading the page. A full page.goto would clear uploaded reports and the
+ * calculator, so this lets the Angular router handle it (guards included).
  */
 export async function navigateInApp(page: Page, url: string) {
   await page.evaluate((target) => {
@@ -31,7 +31,7 @@ export async function navigateInApp(page: Page, url: string) {
   }, url);
 }
 
-/** Signs in through the API (the browser keeps its token in memory only). */
+/** Signs in through the API, apart from the page's own session. */
 export async function apiToken(page: Page, username: string, password: string): Promise<string> {
   const response = await page.request.post('/api/auth/login', { data: { username, password } });
   expect(response.status()).toBe(200);

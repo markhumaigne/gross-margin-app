@@ -19,7 +19,10 @@ export class AuthController {
     return this.auth.signIn(body?.username as string, body?.password as string);
   }
 
-  /** Tokens live in browser memory only; there is nothing to revoke, but the sign-out is logged. */
+  /**
+   * The browser deletes its token (kept in the tab's sessionStorage); the server keeps no
+   * sessions, so there is nothing to revoke, but the sign-out is logged.
+   */
   @Post('logout')
   @HttpCode(204)
   async logout(@CurrentUser() user: UserAccount): Promise<void> {

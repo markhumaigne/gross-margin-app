@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
-import { AuthService, LOGOUT_URL } from './auth.service';
+import { AuthService, LOGOUT_URL, ME_URL } from './auth.service';
 
 const LOGIN_URL = '/api/auth/login';
 
@@ -22,7 +22,10 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
         error.status === 401 &&
         !path.endsWith(LOGIN_URL) &&
         // Sign-out has already ended the session and navigates on its own.
-        !path.endsWith(LOGOUT_URL)
+        !path.endsWith(LOGOUT_URL) &&
+        // Restoring a session after a refresh runs before the first page opens; the guards
+        // then send the user to sign in, keeping the page they refreshed as the return URL.
+        !path.endsWith(ME_URL)
       ) {
         auth.logout();
         void router

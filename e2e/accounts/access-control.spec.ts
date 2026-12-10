@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import { ACCOUNTS, navigateInApp, navLinks, signIn, signOut } from '../helpers';
+import { ACCOUNTS, apiToken, navigateInApp, navLinks, signIn, signOut } from '../helpers';
 
 test('unauthenticated deep link goes to sign-in and returns after login', async ({ page }) => {
   await page.goto('/users');
@@ -110,6 +110,70 @@ test('sign out protects routes again; shell fits a phone', async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
   await navigateInApp(page, '/calculator');
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Fcalculator$/);
+});
+
+test('a refresh keeps every role signed in on the page they were on', async ({ page }) => {
+  const priceBooksOnly = ['Price books', 'Activity log'];
+  for (const [account, home, modules] of [
+    [
+      ACCOUNTS.admin,
+      /\/calculator$/,
+      ['Bank rate calculator', 'Price books', 'Archive', 'User accounts', 'Activity log'],
+    ],
+    [ACCOUNTS.accounting, /\/calculator$/, ['Bank rate calculator', 'Activity log']],
+    [
+      ACCOUNTS.product,
+      /\/price-books$/,
+      ['Price books', 'Archive', 'User accounts', 'Activity log'],
+    ],
+    [ACCOUNTS.manager, /\/price-books$/, priceBooksOnly],
+    [ACCOUNTS.assistant, /\/price-books$/, priceBooksOnly],
+  ] as const) {
+    await signIn(page, ...account);
+    await expect(page).toHaveURL(home);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page).toHaveURL(home);
+    expect(await navLinks(page)).toEqual(modules);
+    await signOut(page);
+  }
+
+  // A deeper page comes back with its data.
+  await signIn(page, ...ACCOUNTS.manager);
+  await expect(page.getByRole('link', { name: 'View PL000013' })).toBeVisible();
+  await navigateInApp(page, '/price-books/PL000013');
+  await expect(page.getByRole('table', { name: 'Price book products' })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/price-books\/PL000013$/);
+  await expect(page.getByRole('table', { name: 'Price book products' })).toBeVisible();
+});
+
+test('a refresh after signing out stays on the sign-in page', async ({ page }) => {
+  await signIn(page, ...ACCOUNTS.manager);
+  await signOut(page);
+  await page.reload();
+  await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('a refresh after the server ended the session asks to sign in again', async ({ page }) => {
+  await signIn(page, ...ACCOUNTS.manager);
+  // A password reset ends the sessions started before it.
+  const headers = { Authorization: 'Bearer ' + (await apiToken(page, ...ACCOUNTS.product)) };
+  const users = (await (await page.request.get('/api/users', { headers })).json()) as {
+    id: string;
+    username: string;
+  }[];
+  const manager = users.find((user) => user.username === ACCOUNTS.manager[0])!;
+  const reset = await page.request.post(`/api/users/${manager.id}/password`, {
+    headers,
+    data: { password: 'NewPassword123!' },
+  });
+  expect(reset.status()).toBe(200);
+  await page.reload();
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fprice-books$/);
+  await signIn(page, ACCOUNTS.manager[0], 'NewPassword123!');
+  await expect(page).toHaveURL(/\/price-books$/);
 });
 
 test('calculator keeps its state between pages until sign-out', async ({ page }) => {
