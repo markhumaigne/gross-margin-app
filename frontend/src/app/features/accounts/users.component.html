@@ -2,7 +2,7 @@
   <div class="page-title">
     <h1>User accounts</h1>
     @if (isAdmin()) {
-      <p>Manage who can sign in and what each role may do.</p>
+      <p>Add accounts, and transfer the Accounting Head and Product Head roles.</p>
     } @else {
       <p>
         Create accounts for your Product Managers and Product Assistants, and choose which promos
@@ -10,16 +10,19 @@
       </p>
     }
   </div>
-  <div class="excel-badge">{{ users().length }} accounts</div>
 </header>
-@if (error() && !dialog()) {
+@if (error()) {
   <div class="page-alert error-message" role="alert">
     <strong>Unable to save.</strong> {{ error()
     }}<button class="delete-button" aria-label="Dismiss error" (click)="error.set('')">×</button>
   </div>
 }
 @if (notice()) {
-  <div class="notice" role="status">{{ notice() }}</div>
+  <div class="notice">
+    <!-- &nbsp;: Angular drops a plain space between two elements. -->
+    <span role="status">{{ notice() }}</span
+    >&nbsp;<a routerLink="/accounts">Open Accounts</a>
+  </div>
 }
 
 @if (isAdmin()) {
@@ -112,141 +115,6 @@
 <section class="section-card">
   <div class="section-heading">
     <div>
-      <h2>Accounts</h2>
-      <p>
-        Each account belongs to one person. Resigned accounts stay listed with their name and
-        activity, and can't sign in again.
-      </p>
-    </div>
-  </div>
-  <div class="table-scroll">
-    <table aria-label="User accounts">
-      <thead>
-        <tr>
-          <th scope="col">Name</th>
-          <th scope="col">Username</th>
-          <th scope="col">Role</th>
-          <th scope="col">Status</th>
-          <th scope="col">Price book access</th>
-          <th scope="col">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (user of users(); track user.id) {
-          <tr>
-            <td>
-              <strong class="username">{{ user.displayName }}</strong>
-              @if (user.id === currentUserId()) {
-                <span class="you-tag">You</span>
-              }
-            </td>
-            <td>{{ user.username }}</td>
-            <td>
-              @if (canChangeRole(user)) {
-                <select
-                  class="inline-select"
-                  [attr.aria-label]="'Role for ' + user.username"
-                  [value]="user.role"
-                  [disabled]="busy()"
-                  (change)="changeRole(user, $event)"
-                >
-                  @for (role of roleOptions(); track role.value) {
-                    <option [value]="role.value" [selected]="role.value === user.role">
-                      {{ role.label }}
-                    </option>
-                  }
-                </select>
-              } @else {
-                <strong class="role-head">{{ roleLabels[user.role] }}</strong>
-                @if (user.role === 'accounting-head' || user.role === 'product-head') {
-                  <small class="role-hint">Use Transfer to change</small>
-                }
-              }
-            </td>
-            <td>
-              <span class="status-pill" [class.warning]="!user.active">{{ status(user) }}</span>
-              @if (user.resignedAt) {
-                <small class="role-hint">{{ user.resignedAt | date: 'mediumDate' }}</small>
-              }
-            </td>
-            <td>{{ accessText(user) }}</td>
-            <td class="row-actions">
-              @if (!user.resignedAt) {
-                @if (isStaff(user.role)) {
-                  <button
-                    mat-button
-                    type="button"
-                    [attr.aria-label]="'Edit access of ' + user.username"
-                    [disabled]="busy()"
-                    (click)="openAccess(user)"
-                  >
-                    Access
-                  </button>
-                }
-                <button
-                  mat-button
-                  type="button"
-                  [attr.aria-label]="'Edit name of ' + user.username"
-                  [disabled]="busy()"
-                  (click)="openRename(user)"
-                >
-                  Name
-                </button>
-                @if (user.id !== currentUserId()) {
-                  <button
-                    mat-button
-                    type="button"
-                    [attr.aria-label]="'Reset password of ' + user.username"
-                    [disabled]="busy()"
-                    (click)="openPassword(user)"
-                  >
-                    Password
-                  </button>
-                }
-                <button
-                  mat-button
-                  type="button"
-                  [attr.aria-label]="(user.active ? 'Deactivate ' : 'Activate ') + user.username"
-                  [disabled]="busy()"
-                  (click)="toggleActive(user)"
-                >
-                  {{ user.active ? 'Deactivate' : 'Activate' }}
-                </button>
-                @if (isStaff(user.role)) {
-                  <button
-                    mat-button
-                    type="button"
-                    class="danger-action"
-                    [attr.aria-label]="'Mark ' + user.username + ' as Resigned'"
-                    [disabled]="busy()"
-                    (click)="resign(user)"
-                  >
-                    Resign
-                  </button>
-                }
-              }
-              <a
-                mat-button
-                routerLink="/activity"
-                [queryParams]="{ person: user.username }"
-                [attr.aria-label]="'Activity of ' + user.username"
-                >Activity</a
-              >
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="6" class="empty-table">No accounts yet. Add one below.</td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<section class="section-card">
-  <div class="section-heading">
-    <div>
       <h2>Add account</h2>
       <p>
         @if (isAdmin()) {
@@ -295,81 +163,3 @@
     </div>
   </form>
 </section>
-
-@if (dialog(); as open) {
-  <div class="modal-backdrop" (click)="closeDialog()"></div>
-  <div
-    class="modal-panel account-dialog"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="account-dialog-title"
-    cdkTrapFocus
-    [cdkTrapFocusAutoCapture]="true"
-  >
-    <div class="modal-header">
-      <div>
-        <h2 id="account-dialog-title">
-          @switch (open.kind) {
-            @case ('access') {
-              Price book access
-            }
-            @case ('name') {
-              Edit name
-            }
-            @default {
-              Reset password
-            }
-          }
-        </h2>
-        <p>{{ open.user.displayName }} ({{ open.user.username }})</p>
-      </div>
-      <button type="button" class="delete-button" aria-label="Close" (click)="closeDialog()">
-        ×
-      </button>
-    </div>
-    <form class="account-dialog-body" [formGroup]="dialogForm" (ngSubmit)="saveDialog()">
-      @if (error()) {
-        <div class="error-message" role="alert">{{ error() }}</div>
-      }
-      @switch (open.kind) {
-        @case ('access') {
-          <p class="subtle">
-            {{ open.user.displayName }} sees and works only on these price books. Changes apply on
-            their next request.
-          </p>
-          <app-access-picker
-            [books]="books()"
-            [value]="dialogAccess()"
-            (changed)="dialogAccess.set($event)"
-          />
-        }
-        @case ('name') {
-          <label
-            >Name
-            <input
-              [formControl]="dialogName"
-              autocomplete="off"
-              placeholder="The person who uses this account"
-          /></label>
-        }
-        @default {
-          <label
-            >New password
-            <input [formControl]="dialogPassword" type="password" autocomplete="new-password" />
-            <small class="role-hint"
-              >At least 8 characters. {{ open.user.displayName }} is signed out everywhere and signs
-              in again with this password.</small
-            ></label
-          >
-        }
-      }
-      <div class="modal-footer">
-        <span>The change is recorded in the activity log.</span>
-        <div class="form-actions">
-          <button mat-button type="button" (click)="closeDialog()">Cancel</button>
-          <button mat-flat-button type="submit" [disabled]="busy()">Save</button>
-        </div>
-      </div>
-    </form>
-  </div>
-}

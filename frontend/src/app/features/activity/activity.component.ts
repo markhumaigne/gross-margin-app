@@ -120,7 +120,7 @@ export class ActivityComponent {
   private applied: ActivityFilter = {};
 
   constructor() {
-    // "Activity" on User accounts opens this page for one person: /activity?person=<username>.
+    // "Activity" on Accounts opens this page for one person: /activity?person=<username>.
     const person = inject(ActivatedRoute).snapshot.queryParamMap.get('person')?.trim() ?? '';
     if (person) {
       this.filterForm.patchValue({ person });

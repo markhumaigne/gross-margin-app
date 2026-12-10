@@ -14,11 +14,15 @@ test('the Product Head gives a new Product Manager one promo; screens and API hi
   page,
 }) => {
   await signIn(page, ...ACCOUNTS.product);
-  await navigateInApp(page, '/users');
-  const table = page.getByRole('table', { name: 'User accounts' });
+  await navigateInApp(page, '/accounts');
+  const table = page.getByRole('table', { name: 'Accounts' });
   await expect(table.locator('tbody tr')).toHaveCount(2);
   await expect(table).not.toContainText('Demo Admin');
 
+  // User accounts only creates accounts; the list is on Accounts.
+  await navigateInApp(page, '/users');
+  await expect(page.getByRole('heading', { level: 1, name: 'User accounts' })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
   await page.getByLabel('Name', { exact: true }).fill('Maria Santos');
   await page.getByLabel('New username').fill('maria');
   await page.getByLabel('Password', { exact: true }).fill('Password123!');
@@ -29,6 +33,8 @@ test('the Product Head gives a new Product Manager one promo; screens and API hi
   await page.getByLabel('Grant PL000013').check();
   await page.getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByRole('status')).toHaveText('Account maria added for Maria Santos.');
+  await page.getByRole('link', { name: 'Open Accounts' }).click();
+  await expect(page).toHaveURL(/\/accounts$/);
   await expect(table.getByRole('row', { name: /Maria Santos/ })).toContainText('1 Price ID');
   await signOut(page);
 
@@ -59,7 +65,7 @@ test('the Product Head changes access; the person sees it on their next load', a
   await signOut(page);
 
   await signIn(page, ...ACCOUNTS.product);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await page.getByRole('button', { name: 'Edit access of productassistant' }).click();
   const dialog = page.getByRole('dialog', { name: 'Price book access' });
   await dialog.getByLabel('PL · Managed price').check();
@@ -83,7 +89,7 @@ test('a resigned Product Manager cannot sign in; their account and activity stay
   await signOut(page);
 
   await signIn(page, ...ACCOUNTS.product);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Mark productmanager as Resigned' }).click();
   await expect(page.getByRole('status')).toHaveText('Demo Product Manager is marked Resigned.');

@@ -10,6 +10,25 @@ test('unauthenticated deep link goes to sign-in and returns after login', async 
   await expect(page).toHaveURL(/\/users$/);
 });
 
+test('a signed-out deep link to Accounts returns there after sign-in', async ({ page }) => {
+  await page.goto('/accounts');
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Faccounts$/);
+  await page.getByLabel('Username').fill(ACCOUNTS.product[0]);
+  await page.getByLabel('Password').fill(ACCOUNTS.product[1]);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/accounts$/);
+});
+
+test('Escape closes an Accounts dialog', async ({ page }) => {
+  await signIn(page, ...ACCOUNTS.product);
+  await navigateInApp(page, '/accounts');
+  await page.getByRole('button', { name: 'Edit name of productmanager' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit name' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('sign-in errors', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -30,12 +49,14 @@ test('Admin sees every module', async ({ page }) => {
     'Bank rate calculator',
     'Price books',
     'Archive',
+    'Accounts',
     'User accounts',
     'Activity log',
   ]);
   for (const [url, heading] of [
     ['/price-books', 'Price books'],
     ['/archive', 'Archived price books'],
+    ['/accounts', 'Accounts'],
     ['/users', 'User accounts'],
   ]) {
     await navigateInApp(page, url);
@@ -56,7 +77,7 @@ test('Accounting Head cannot open Price Books or accounts', async ({ page }) => 
   expect(await navLinks(page)).toEqual(['Bank rate calculator', 'Activity log']);
   await navigateInApp(page, '/sales-report');
   await expect(page).toHaveURL(/\/calculator$/);
-  for (const url of ['/price-books', '/archive', '/users']) {
+  for (const url of ['/price-books', '/archive', '/accounts', '/users']) {
     await navigateInApp(page, url);
     await expect(page).toHaveURL(/\/forbidden$/);
     await expect(
@@ -68,9 +89,18 @@ test('Accounting Head cannot open Price Books or accounts', async ({ page }) => 
 test('the Product Head manages accounts but cannot open the calculator', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.product);
   await expect(page).toHaveURL(/\/price-books$/);
-  expect(await navLinks(page)).toEqual(['Price books', 'Archive', 'User accounts', 'Activity log']);
+  expect(await navLinks(page)).toEqual([
+    'Price books',
+    'Archive',
+    'Accounts',
+    'User accounts',
+    'Activity log',
+  ]);
   await navigateInApp(page, '/users');
   await expect(page.getByRole('heading', { level: 1, name: 'User accounts' })).toBeVisible();
+  await navigateInApp(page, '/accounts');
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Accounts' })).toBeVisible();
   for (const url of ['/calculator', '/sales-report']) {
     await navigateInApp(page, url);
     await expect(page).toHaveURL(/\/forbidden$/);
@@ -84,7 +114,7 @@ test('Product Managers and Product Assistants open only price books and activity
     await signIn(page, ...account);
     await expect(page).toHaveURL(/\/price-books$/);
     expect(await navLinks(page)).toEqual(['Price books', 'Activity log']);
-    for (const url of ['/calculator', '/sales-report', '/users', '/archive']) {
+    for (const url of ['/calculator', '/sales-report', '/accounts', '/users', '/archive']) {
       await navigateInApp(page, url);
       await expect(page).toHaveURL(/\/forbidden$/);
     }
@@ -118,13 +148,20 @@ test('a refresh keeps every role signed in on the page they were on', async ({ p
     [
       ACCOUNTS.admin,
       /\/calculator$/,
-      ['Bank rate calculator', 'Price books', 'Archive', 'User accounts', 'Activity log'],
+      [
+        'Bank rate calculator',
+        'Price books',
+        'Archive',
+        'Accounts',
+        'User accounts',
+        'Activity log',
+      ],
     ],
     [ACCOUNTS.accounting, /\/calculator$/, ['Bank rate calculator', 'Activity log']],
     [
       ACCOUNTS.product,
       /\/price-books$/,
-      ['Price books', 'Archive', 'User accounts', 'Activity log'],
+      ['Price books', 'Archive', 'Accounts', 'User accounts', 'Activity log'],
     ],
     [ACCOUNTS.manager, /\/price-books$/, priceBooksOnly],
     [ACCOUNTS.assistant, /\/price-books$/, priceBooksOnly],

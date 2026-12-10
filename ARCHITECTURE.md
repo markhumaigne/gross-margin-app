@@ -39,6 +39,7 @@ Every feature also uses:
 | `/calculator` | `features/calculator/dashboard.component.ts` |
 | `/price-books` | `features/price-books/price-book-list.component.ts` |
 | `/price-books/new`, `/price-books/:id`, `/price-books/:id/edit` | `features/price-books/price-book-editor.component.ts` |
+| `/accounts` | `features/accounts/accounts.component.ts` |
 | `/users` | `features/accounts/users.component.ts` |
 | `/activity` | `features/activity/activity.component.ts` |
 | `/forbidden` | `core/forbidden.component.ts` |

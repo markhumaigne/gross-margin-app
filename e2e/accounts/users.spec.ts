@@ -14,7 +14,8 @@ test('Admin transfers the Accounting Head role; exactly one holder remains', asy
   await expect(page.getByRole('status')).toHaveText(
     'Demo Product Manager is now the Accounting Head. Demo Accountant is now Product Manager.',
   );
-  const table = page.getByRole('table', { name: 'User accounts' });
+  await navigateInApp(page, '/accounts');
+  const table = page.getByRole('table', { name: 'Accounts' });
   await expect(table.getByText('Accounting Head', { exact: true })).toHaveCount(1);
   await expect(page.getByLabel('Role for accounting')).toHaveValue('product-manager');
   await signOut(page);
@@ -27,7 +28,7 @@ test('Admin transfers the Accounting Head role; exactly one holder remains', asy
 
 test('Accounting Head cannot be assigned through the role select', async ({ page }) => {
   await signIn(page);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await expect(page.getByLabel('Role for productmanager').locator('option')).toHaveText([
     'Admin',
     'Product Manager',
@@ -38,6 +39,13 @@ test('Accounting Head cannot be assigned through the role select', async ({ page
   // Resetting your own password would sign you out; it is offered on other accounts only.
   await expect(page.getByRole('button', { name: 'Reset password of admin' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reset password of accounting' })).toHaveCount(1);
+  // Head roles change through the transfers, which are on User accounts.
+  const transfer = page.getByRole('row', { name: /Demo Accountant/ }).getByRole('link', {
+    name: 'Transfer on User accounts',
+  });
+  await transfer.click();
+  await expect(page).toHaveURL(/\/users$/);
+  await expect(page.getByRole('button', { name: 'Transfer role' })).toBeVisible();
 });
 
 test('Admin adds an account that can sign in', async ({ page }) => {
@@ -49,6 +57,10 @@ test('Admin adds an account that can sign in', async ({ page }) => {
   await page.getByLabel('New account role').selectOption({ label: 'Product Manager' });
   await page.getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByRole('status')).toHaveText('Account pricing.lead added for Pricing Lead.');
+  // The notice and its link read as two sentences, not "Lead.Open Accounts".
+  await expect(
+    page.getByText('Account pricing.lead added for Pricing Lead. Open Accounts'),
+  ).toBeVisible();
   await signOut(page);
   await signIn(page, 'pricing.lead', 'Password1');
   await expect(page).toHaveURL(/\/price-books$/);
@@ -76,7 +88,7 @@ test('double-clicking Add account creates one account', async ({ page }) => {
 
 test('self-deactivation is refused; deactivated accounts cannot sign in', async ({ page }) => {
   await signIn(page);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await page.getByRole('button', { name: 'Deactivate admin' }).click();
   await expect(page.getByRole('alert')).toHaveText(/You cannot deactivate your own account\./);
   await page.getByRole('button', { name: 'Deactivate productteam' }).click();
@@ -94,7 +106,7 @@ test('self-deactivation is refused; deactivated accounts cannot sign in', async 
 
 test('a failed role change keeps the stored role', async ({ page }) => {
   await signIn(page);
-  await navigateInApp(page, '/users');
+  await navigateInApp(page, '/accounts');
   await page.getByLabel('Role for admin').selectOption({ label: 'Product Manager' });
   await expect(page.getByRole('alert')).toHaveText(/You cannot remove your own Admin role\./);
   await expect(page.getByLabel('Role for admin')).toHaveValue('admin');
@@ -108,7 +120,7 @@ test('a deactivated user is signed out on their next request', async ({ browser 
     await expect(pageA).toHaveURL(/\/price-books$/);
     const pageB = await context.newPage();
     await signIn(pageB);
-    await navigateInApp(pageB, '/users');
+    await navigateInApp(pageB, '/accounts');
     await pageB.getByRole('button', { name: 'Deactivate productmanager' }).click();
     await expect(pageB.getByRole('status')).toHaveText('Demo Product Manager deactivated.');
     await pageA.getByRole('link', { name: 'Price books' }).click();

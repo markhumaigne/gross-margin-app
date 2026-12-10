@@ -51,6 +51,7 @@ test('pathPermission maps URLs to the permission that guards them', () => {
   assert.equal(pathPermission('/price-books/PL000013/edit'), 'price-books');
   assert.equal(pathPermission('/calculator#results'), 'calculator');
   assert.equal(pathPermission('/archive'), 'price-book-archive');
+  assert.equal(pathPermission('/accounts'), 'users');
   assert.equal(pathPermission('/'), null);
   assert.equal(pathPermission('/forbidden'), null);
 });
