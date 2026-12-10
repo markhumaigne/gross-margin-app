@@ -50,6 +50,10 @@ test('Admin adds an account that can sign in', async ({ page }) => {
   await page.getByLabel('New account role').selectOption({ label: 'Product Manager' });
   await page.getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByRole('status')).toHaveText('Account pricing.lead added for Pricing Lead.');
+  // The notice and its link read as two sentences, not "Lead.Open Accounts".
+  await expect(
+    page.getByText('Account pricing.lead added for Pricing Lead. Open Accounts'),
+  ).toBeVisible();
   await signOut(page);
   await signIn(page, 'pricing.lead', 'Password1');
   await expect(page).toHaveURL(/\/price-books$/);

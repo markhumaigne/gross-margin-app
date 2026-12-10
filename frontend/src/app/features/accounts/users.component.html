@@ -19,7 +19,9 @@
 }
 @if (notice()) {
   <div class="notice">
-    <span role="status">{{ notice() }}</span> <a routerLink="/accounts">Open Accounts</a>
+    <!-- &nbsp;: Angular drops a plain space between two elements. -->
+    <span role="status">{{ notice() }}</span
+    >&nbsp;<a routerLink="/accounts">Open Accounts</a>
   </div>
 }
 
