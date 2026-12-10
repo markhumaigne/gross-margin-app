@@ -39,6 +39,13 @@ test('Accounting Head cannot be assigned through the role select', async ({ page
   // Resetting your own password would sign you out; it is offered on other accounts only.
   await expect(page.getByRole('button', { name: 'Reset password of admin' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reset password of accounting' })).toHaveCount(1);
+  // Head roles change through the transfers, which are on User accounts.
+  const transfer = page.getByRole('row', { name: /Demo Accountant/ }).getByRole('link', {
+    name: 'Transfer on User accounts',
+  });
+  await transfer.click();
+  await expect(page).toHaveURL(/\/users$/);
+  await expect(page.getByRole('button', { name: 'Transfer role' })).toBeVisible();
 });
 
 test('Admin adds an account that can sign in', async ({ page }) => {

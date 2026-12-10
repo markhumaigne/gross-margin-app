@@ -59,7 +59,9 @@
               } @else {
                 <strong class="role-head">{{ roleLabels[user.role] }}</strong>
                 @if (user.role === 'accounting-head' || user.role === 'product-head') {
-                  <small class="role-hint">Use Transfer to change</small>
+                  <small class="role-hint"
+                    ><a routerLink="/users">Transfer on User accounts</a></small
+                  >
                 }
               }
             </td>
