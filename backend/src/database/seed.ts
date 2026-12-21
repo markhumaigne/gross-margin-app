@@ -39,7 +39,21 @@ async function insertSeed(db: Prisma.TransactionClient, hashes: string[]): Promi
   });
 }
 
-/** Seeds the demo data only into an empty database; existing accounts are never touched. */
+/**
+ * Why the demo seed must not run with these settings, or null. Its passwords are public, so it is
+ * for development and test databases only, never production.
+ */
+export function demoSeedRefusal(env: Record<string, string | undefined>): string | null {
+  return env['NODE_ENV']?.trim().toLowerCase() === 'production'
+    ? 'The demo seed does not run with NODE_ENV=production: its passwords are public. ' +
+        'Create the first Admin with "npm run db:setup -w backend" instead.'
+    : null;
+}
+
+/**
+ * Development only (`npm run db:seed:demo`): seeds the demo data only into an empty database;
+ * existing accounts are never touched.
+ */
 export async function seedIfEmpty(db: PrismaClient): Promise<'seeded' | 'skipped'> {
   const hashes = await seedHashes();
   return db.$transaction(async (tx) => {
@@ -50,14 +64,26 @@ export async function seedIfEmpty(db: PrismaClient): Promise<'seeded' | 'skipped
   }, TX_OPTIONS);
 }
 
+async function clear(tx: Prisma.TransactionClient): Promise<void> {
+  await lock(tx, USERS_LOCK);
+  await tx.priceBookEntry.deleteMany();
+  await tx.priceBook.deleteMany();
+  await tx.user.deleteMany();
+}
+
 /** Test schema only: callers must have passed testDatabase(). Prisma queries, never TRUNCATE. */
 export async function resetAndSeed(db: PrismaClient): Promise<void> {
   const hashes = await seedHashes();
   await db.$transaction(async (tx) => {
-    await lock(tx, USERS_LOCK);
-    await tx.priceBookEntry.deleteMany();
-    await tx.priceBook.deleteMany();
-    await tx.user.deleteMany();
+    await clear(tx);
     await insertSeed(tx, hashes);
   }, TX_OPTIONS);
+}
+
+/**
+ * Test schema only, as resetAndSeed: no accounts and no price books, like a new installation
+ * after its migrations.
+ */
+export async function resetToEmpty(db: PrismaClient): Promise<void> {
+  await db.$transaction(clear, TX_OPTIONS);
 }

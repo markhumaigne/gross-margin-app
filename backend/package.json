@@ -10,7 +10,8 @@
     "test": "ts-node --project tsconfig.json test/unit.ts",
     "test:sample": "ts-node --project tsconfig.json test/sample.ts",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "ts-node --project tsconfig.json prisma/seed.ts",
+    "db:setup": "ts-node --project tsconfig.json src/setup.ts",
+    "db:seed:demo": "ts-node --project tsconfig.json prisma/demo-seed.ts",
     "db:test:prepare": "ts-node --project tsconfig.json scripts/test-db.ts",
     "test:db": "npm run db:test:prepare && ts-node --project tsconfig.json test/db.ts"
   },
