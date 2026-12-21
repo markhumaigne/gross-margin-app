@@ -790,3 +790,40 @@ test('Actual Sales Report: matched items retain source references in the four-sh
     );
   }
 });
+
+test('A download refused as too large says what to do, and works again once it fits', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.getByLabel('Upload Sales Report', { exact: true }).setInputFiles(fixture());
+  await page.getByLabel('Worksheet', { exact: true }).selectOption('Sales Report');
+  await page.getByRole('button', { name: 'Calculate Bank Rate Deductions' }).click();
+  const download = page.getByRole('button', { name: /Download Calculated Excel Report/ });
+  await expect(download).toBeEnabled();
+  // The proxy refuses with its own HTML page, which carries no message.
+  await page.route('**/api/excel/export', (route) =>
+    route.fulfill({
+      status: 413,
+      contentType: 'text/html',
+      body: '<html><body><h1>413 Request Entity Too Large</h1></body></html>',
+    }),
+  );
+  await download.click();
+  await expect(page.getByRole('alert')).toContainText(
+    'This is more than the server accepts in one request. Split it into smaller parts, such as a Sales Report for a shorter date range, and try again.',
+  );
+  // The API's own refusal names the operation; it is shown as it is.
+  const message =
+    'This report is too large to download (over 100 MB). Split the Sales Report into shorter date ranges and calculate each one.';
+  await page.unroute('**/api/excel/export');
+  await page.route('**/api/excel/export', (route) =>
+    route.fulfill({ status: 413, json: { statusCode: 413, message, error: 'Payload Too Large' } }),
+  );
+  await download.click();
+  await expect(page.getByRole('alert')).toContainText(message);
+  await page.unroute('**/api/excel/export');
+  const downloaded = page.waitForEvent('download');
+  await download.click();
+  expect((await downloadBuffer(await downloaded)).subarray(0, 2).toString()).toBe('PK');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

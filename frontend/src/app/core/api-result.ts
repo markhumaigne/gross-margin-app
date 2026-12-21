@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { fail, ok, Result } from '../../../../shared/common/result';
+import { apiErrorMessage } from './api-error';
 
 /** Settles an API request into a Result whose error is the readable message. */
 export async function apiResult<T>(request: Promise<T>): Promise<Result<T>> {
@@ -16,16 +17,16 @@ export async function readableError(error: unknown): Promise<string> {
     if (error.status === 0)
       return 'Cannot reach the local API. Start the NestJS backend on port 3000 and try again.';
     let value = error.error;
+    let fallback = error.message;
     if (value instanceof Blob) {
       try {
         value = JSON.parse(await value.text());
       } catch {
-        return 'The Excel download failed. Please calculate again.';
+        value = null;
+        fallback = 'The Excel download failed. Please calculate again.';
       }
     }
-    return Array.isArray(value?.message)
-      ? value.message.join('; ')
-      : value?.message || error.message;
+    return apiErrorMessage(error.status, value, fallback);
   }
   return error instanceof Error ? error.message : 'An unexpected error occurred. Please try again.';
 }
