@@ -140,7 +140,8 @@ On the server (Docker with Compose v2):
 
 After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
 
-- **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading.
+- **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
+- **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too. Traefik itself is not changed.
 - **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. With the default, reports up to about 22,000 rows work. A larger one stops the API with "JavaScript heap out of memory" in `docker compose logs api`, and the API restarts. Raise the limit only if the server has that much memory free beside everything else it runs.
 - **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. Automatic deploys build on GitHub instead. To update by hand on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
 
@@ -228,6 +229,12 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 | Bank-rate settings (rates, banks, branches, aliases)                   | No                    | Local JSON defaults plus your session edits; use Export settings.   |
 
 Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sessionStorage. Refreshing the page keeps you signed in on the same page but clears the uploaded report; signing out or closing the tab ends the session. Accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
+
+### Sign-in limits
+
+After 5 unsuccessful sign-ins for one username within 15 minutes, that username is paused for 15 minutes. The fifth unsuccessful attempt gets "Too many unsuccessful sign-ins. Try again in N minutes." (HTTP 429 with `Retry-After` in seconds), and so does every attempt during the pause, even with the right password, which is not checked then. The pause ends on its own and is not extended by more attempts; a successful sign-in clears the count. The username is matched the way sign-in matches it, ignoring capitals and surrounding spaces, and a username with no account is paused the same way, so the answer never shows whether an account exists. Other usernames are not affected, so people who share a connection still sign in. Each refused attempt is logged as a failed sign-in with the message the person saw (see **Activity log**); passwords and tokens are never logged. An attempt whose password could not be checked, because the database did not answer, does not count. A sign-in request larger than 10 KB is refused (HTTP 413) before it is read. The counts are kept in the API's memory, so restarting the API (`docker compose restart api` in the Docker deployment) clears every pause. That is the way out if someone keeps a username paused on purpose, which anyone who knows the username can do by trying it 5 times every 15 minutes.
+
+In the Docker deployment, nginx also limits sign-in requests from one visitor address: 31 at once, then one every 2 seconds, which is enough for an office on one connection to sign in together. Past that, it answers "Too many sign-in attempts from this network. Try again in a minute." If the domain is served through another proxy, such as Cloudflare's, the address nginx sees is that proxy's.
 
 ### Accounts and access
 
@@ -350,7 +357,7 @@ What is logged:
 
 | Area         | Actions                                                                                                                                                                                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                                                                                                |
+| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried and why it was refused, including while that username is paused), and requests refused for lack of permission                                                                                                |
 | Accounts     | Created an account, changed a role, transferred the Accounting Head or Product Head role, activated, deactivated or resigned an account, changed a name, reset a password (never the password itself), changed price book access (with each Price ID granted or revoked as a record) |
 | Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration                                                                                |
 | Price books  | Created, edited, duplicated, imported, activated, deactivated, deleted, locked, unlocked, archived or restored a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                               |
@@ -538,7 +545,7 @@ Use **Export settings**, or edit Configuration Settings from a calculated report
 
 ## API
 
-All routes except `GET /api/health` and `POST /api/auth/login` require a signed-in, active user (`Authorization: Bearer <token>`). The permission column shows what else is needed. Admin has every permission; Accounting Head has `calculator`; the Product Head has `price-books`, `price-book-import` and `users`; Product Managers and Product Assistants have `price-books`. Account routes are further limited to the accounts the caller manages (an account they don't manage answers 404), and price book routes to the caller's price book access (a book outside it answers 404 "Price book not found.").
+All routes except `GET /api/health` and `POST /api/auth/login` require a signed-in, active user (`Authorization: Bearer <token>`). The permission column shows what else is needed. Admin has every permission; Accounting Head has `calculator`; the Product Head has `price-books`, `price-book-import` and `users`; Product Managers and Product Assistants have `price-books`. Account routes are further limited to the accounts the caller manages (an account they don't manage answers 404), and price book routes to the caller's price book access (a book outside it answers 404 "Price book not found."). `POST /api/auth/login` answers 429 with `Retry-After` (seconds) while the username is paused (see **Sign-in limits**).
 
 | Endpoint                            | Permission                    | Purpose                                                     |
 | ----------------------------------- | ----------------------------- | ----------------------------------------------------------- |

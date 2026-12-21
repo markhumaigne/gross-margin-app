@@ -29,6 +29,12 @@ export const SIGN_IN_MESSAGES = {
   resigned: 'This account is closed because its owner resigned.',
 } as const;
 
+/** Sign-in refused during a cooldown; the wait is rounded up to whole minutes. */
+export function signInLimitedMessage(seconds: number): string {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return `Too many unsuccessful sign-ins. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+}
+
 export interface NewUserDraft {
   username: string;
   displayName: string;

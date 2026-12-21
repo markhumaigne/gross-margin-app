@@ -6,6 +6,7 @@ import { AccountsRepository } from './accounts.repository';
 import { AccountsService } from './accounts.service';
 import { ActivityLogService } from '../activity/activity-log.service';
 import { AuthService } from '../auth/auth.service';
+import { SignInLimiter } from '../auth/sign-in-limiter';
 import { TokenService } from '../auth/token.service';
 import type { PrismaService } from '../database/prisma.service';
 import { SEED_USERS } from '../../../shared/accounts/seed';
@@ -48,6 +49,7 @@ test('an added account signs in and only its hash is stored', async () => {
       repository,
       new TokenService(),
       new ActivityLogService(db as unknown as PrismaService),
+      new SignInLimiter(),
     );
     assert.equal((await auth.signIn('cashier', 'Cashier123!')).user.username, 'cashier');
     const row = await db.user.findFirstOrThrow({ where: { username: 'cashier' } });

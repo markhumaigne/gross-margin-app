@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import type { LoginRequest, LoginResponse } from '../../../shared/accounts/api';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { ActivityLogService, actorOf } from '../activity/activity-log.service';
-import { AuthService } from './auth.service';
+import { AuthService, SignInLimitedException } from './auth.service';
 import { CurrentUser, Public } from './permissions';
 
 @Controller('api/auth')
@@ -15,8 +16,18 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  login(@Body() body: Partial<LoginRequest> | undefined): Promise<LoginResponse> {
-    return this.auth.signIn(body?.username as string, body?.password as string);
+  async login(
+    @Body() body: Partial<LoginRequest> | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginResponse> {
+    try {
+      return await this.auth.signIn(body?.username as string, body?.password as string);
+    } catch (error) {
+      // During a sign-in cooldown: when to try again, in seconds (429 Too Many Requests).
+      if (error instanceof SignInLimitedException)
+        response.setHeader('Retry-After', String(error.retryAfter));
+      throw error;
+    }
   }
 
   /**
