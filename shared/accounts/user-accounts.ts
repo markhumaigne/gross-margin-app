@@ -47,6 +47,7 @@ const LAST_ADMIN = 'At least one active Admin account is required.';
 const OWN_ADMIN = 'You cannot remove your own Admin role.';
 const RESIGNED = 'Resigned accounts cannot be changed.';
 const MAX_NAME = 100;
+const MIN_PASSWORD = 8;
 
 const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[];
 const MANAGEABLE: Record<Role, readonly Role[]> = {
@@ -83,11 +84,26 @@ function accessFor(role: Role, current: PriceAccess | null): PriceAccess | null 
   return isProductStaff(role) ? (current ?? NO_ACCESS) : null;
 }
 
-function checkName(name: string): string | null {
+/** Why `username` can't name an account, or null. Whether it is taken is checked separately. */
+export function checkUsername(username: string): string | null {
+  return /^[a-z0-9._-]{3,32}$/i.test(username.trim())
+    ? null
+    : 'Username must be 3–32 letters, numbers, dots, dashes or underscores.';
+}
+
+/** Why `name` can't be an account's name, or null. */
+export function checkName(name: string): string | null {
   const trimmed = name.trim();
   if (!trimmed) return NAME_REQUIRED;
   if (trimmed.length > MAX_NAME) return `Name must be ${MAX_NAME} characters or fewer.`;
   return null;
+}
+
+/** Why `password` can't be an account's password, or null. */
+export function checkPassword(password: string): string | null {
+  return password.length < MIN_PASSWORD
+    ? `Password must be at least ${MIN_PASSWORD} characters.`
+    : null;
 }
 
 /** The roles whose accounts `role` may see and manage on Accounts. */
@@ -150,13 +166,12 @@ export function addUser(
   priceIds: readonly string[],
 ): Result<UserAccount[]> {
   const username = draft.username.trim();
-  if (!/^[a-z0-9._-]{3,32}$/i.test(username))
-    return fail('Username must be 3–32 letters, numbers, dots, dashes or underscores.');
+  const usernameProblem = checkUsername(username);
+  if (usernameProblem) return fail(usernameProblem);
   if (users.some((u) => sameUsername(u.username, username)))
     return fail(`Username "${username}" is already taken.`);
-  const nameProblem = checkName(draft.displayName);
-  if (nameProblem) return fail(nameProblem);
-  if (draft.password.length < 8) return fail('Password must be at least 8 characters.');
+  const problem = checkName(draft.displayName) ?? checkPassword(draft.password);
+  if (problem) return fail(problem);
   if (draft.role === 'accounting-head') return fail(USE_TRANSFER);
   if (draft.role === 'product-head') return fail(USE_PRODUCT_HEAD_TRANSFER);
   if (!ASSIGNABLE[actor.role].includes(draft.role))
@@ -327,7 +342,8 @@ export function checkPasswordReset(
 ): Result<UserAccount[]> {
   const found = changeable(users, actor, targetId);
   if (!found.ok) return found;
-  if (password.length < 8) return fail('Password must be at least 8 characters.');
+  const problem = checkPassword(password);
+  if (problem) return fail(problem);
   return ok([...users]);
 }
 

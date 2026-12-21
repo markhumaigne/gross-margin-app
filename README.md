@@ -9,23 +9,32 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
 1. Copy `backend/.env.example` to `backend/.env` (it is git-ignored; never commit it).
 2. In the Supabase dashboard open **Connect → ORMs → Prisma** and fill in:
 
-   | Variable       | Value                                                                                   |
-   | -------------- | --------------------------------------------------------------------------------------- |
-   | `DATABASE_URL` | Transaction pooler (port 6543). Used by the running API.                                |
-   | `DIRECT_URL`   | Session pooler or direct connection (port 5432). Used by the Prisma CLI and the seeder. |
-   | `AUTH_SECRET`  | Your own random secret of at least 32 characters, used to sign sign-in tokens.          |
+   | Variable       | Value                                                                                      |
+   | -------------- | ------------------------------------------------------------------------------------------ |
+   | `DATABASE_URL` | Transaction pooler (port 6543). Used by the running API and `db:setup`.                    |
+   | `DIRECT_URL`   | Session pooler or direct connection (port 5432). Used by the Prisma CLI and the demo seed. |
+   | `AUTH_SECRET`  | Your own random secret of at least 32 characters, used to sign sign-in tokens.             |
 
    If queries through port 6543 fail with prepared-statement errors, add `?pgbouncer=true` to `DATABASE_URL` (or use the 5432 session pooler instead).
 
-3. Install, create the tables and add the demo data:
+3. Install, create the tables and create the first Admin:
 
    ```powershell
    npm install
    npm run db:deploy -w backend
-   npm run db:seed -w backend
+   npm run db:setup -w backend -- --username <username> --name "<full name>"
    ```
 
-   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The migration `20261207000000_price_book_archive` adds `archived_at` and `archived_by`, and makes price book names unique only among books that aren't archived (see **Archiving and deleting a price book**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
+   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The migration `20261207000000_price_book_archive` adds `archived_at` and `archived_by`, and makes price book names unique only among books that aren't archived (see **Archiving and deleting a price book**). The app reaches the tables only through the NestJS API.
+
+   `db:setup` creates one account, an active Admin for the person you name, and nothing else: no demo accounts and no price books.
+
+   - **The password.** Setup asks for it twice and doesn't show what you type. It needs at least 8 characters and can't be one of the demo passwords. Or press Enter at the first question to have a 20-character password generated. Setup shows that one once, after the account is created, so keep it in a password manager straight away.
+   - **In a script,** pipe the password in with `--password-stdin`: setup reads the first line of standard input.
+   - **Nothing in the output.** Setup never takes a password as an argument, which would stay in the shell history. It never writes a password or its hash to its output, except a generated password, which it shows only on a terminal: it refuses to generate one when its output goes to a file or a log. The **Activity log** shows the new account as created by `(setup)`.
+   - **Once only.** If the database already has any account, setup changes nothing (no account, permission, price book or log entry). It says how many accounts it found, and how many have demo usernames. To add more Admins later, use **User accounts**.
+
+   Then sign in and set up the other accounts (see **Accounts and access**). For development with sample data, run `npm run db:seed:demo -w backend` on an empty database instead (see **Demo accounts for development and tests**).
 
 ### Test database
 
@@ -65,7 +74,7 @@ npm install
 npm start
 ```
 
-Open **http://127.0.0.1:4200** and sign in with a seeded account (see below). The API runs at **http://127.0.0.1:3000**. Stop with Ctrl+C. The API refuses to start unless `DATABASE_URL` is set and `AUTH_SECRET` has at least 32 characters.
+Open **http://127.0.0.1:4200** and sign in with the Admin you created with `db:setup` (or a demo account on a development database). The API runs at **http://127.0.0.1:3000**. Stop with Ctrl+C. The API refuses to start unless `DATABASE_URL` is set and `AUTH_SECRET` has at least 32 characters.
 
 To run separately:
 
@@ -121,6 +130,14 @@ On the server (Docker with Compose v2):
 
    `migrate` should show `Exited (0)` and `api` `healthy`. Then `https://<domain>/api/health` returns `{"status":"ok"}`.
 
+4. Create the first Admin, once, when the database has no accounts yet:
+
+   ```bash
+   docker compose exec api node dist/backend/src/setup.js --username <username> --name "<full name>"
+   ```
+
+   This is `db:setup` (see **Database setup**) inside the API container: type the password twice, or press Enter to have one generated and shown once. Running it again changes nothing. If the database already has accounts, for example the demo accounts, see **Demo accounts in an existing installation**.
+
 After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading.
@@ -136,7 +153,7 @@ After that, each merge to `main` updates the server by itself once **Automatic d
   docker compose up -d
   ```
 
-- **Seeded accounts.** The server never seeds. Don't run `db:seed` against a database a public site uses unless you reset the demo passwords straight after: they are published in this README.
+- **No demo accounts.** The server never adds demo accounts: Compose only applies migrations, and `db:setup` creates a single Admin. Never run `db:seed:demo` against a database a public site uses: the demo passwords are published in this README. If that database had them before, see **Demo accounts in an existing installation**.
 
 ### Automatic deploys
 
@@ -212,19 +229,12 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 
 Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sessionStorage. Refreshing the page keeps you signed in on the same page but clears the uploaded report; signing out or closing the tab ends the session. Accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
 
-### Seeded accounts and access
+### Accounts and access
 
-`npm run db:seed -w backend` creates these accounts the first time it runs against an empty database:
+A new installation starts with one account: the Admin that `db:setup` created. That Admin signs in and:
 
-| Username         | Password             | Role              | Price book access   |
-| ---------------- | -------------------- | ----------------- | ------------------- |
-| admin            | Admin123!            | Admin             | All                 |
-| accounting       | Accounting123!       | Accounting Head   | – (calculator only) |
-| productteam      | Product123!          | Product Head      | All                 |
-| productmanager   | ProductManager123!   | Product Manager   | Every PL price book |
-| productassistant | ProductAssistant123! | Product Assistant | PL000013 only       |
-
-These passwords are public (they are in this README and the source). Before real use, sign in as `admin` and, on **Accounts**, reset each seeded account's password (**Password**) and change its name to the real person's (**Name**), or add new accounts on **User accounts** and deactivate the seeded ones on **Accounts**.
+1. on **User accounts**, adds an account for each person. The Accounting Head and Product Head can't be created directly, so add those two people as Admin, Product Manager or Product Assistant first;
+2. on **User accounts**, uses **Transfer Accounting Head** and **Transfer Product Head** to give those roles to the right people. Until then, each shows **None assigned**. An Admin can't transfer either role to their own account.
 
 | Module                                                       | Admin | Accounting Head | Product Head | Product Manager / Assistant |
 | ------------------------------------------------------------ | ----- | --------------- | ------------ | --------------------------- |
@@ -238,7 +248,33 @@ These passwords are public (they are in this README and the source). Before real
 | User accounts (`/users`, add accounts)                       | all   | –               | their team   | –                           |
 | Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
-The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role on **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
+The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. At most one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role on **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
+
+### Demo accounts for development and tests
+
+`npm run db:seed:demo -w backend` creates these accounts, and three demo price books (PL000013, PL000030 and PL000034), on an empty development database. It does nothing if the database already has accounts, and it refuses to run with `NODE_ENV=production`. The database and browser tests load the same accounts into the test schema by themselves.
+
+| Username         | Password             | Role              | Price book access   |
+| ---------------- | -------------------- | ----------------- | ------------------- |
+| admin            | Admin123!            | Admin             | All                 |
+| accounting       | Accounting123!       | Accounting Head   | – (calculator only) |
+| productteam      | Product123!          | Product Head      | All                 |
+| productmanager   | ProductManager123!   | Product Manager   | Every PL price book |
+| productassistant | ProductAssistant123! | Product Assistant | PL000013 only       |
+
+These passwords are public (they are in this README and the source). Use them only on your own computer or a test database, never on a database that a shared or public site uses. A real installation starts with `db:setup` instead.
+
+### Demo accounts in an existing installation
+
+A database that was set up with the old `db:seed` command has the five demo accounts, and anyone who has read this README knows their passwords. `db:setup` won't change such a database: it reports how many accounts have demo usernames. To make the installation safe, sign in as an Admin and follow these steps in order:
+
+1. **Review the demo accounts.** On **Accounts**, look for the usernames `admin`, `accounting`, `productteam`, `productmanager` and `productassistant`. Their names start with "Demo" unless someone changed them. Click **Activity** on each row to see when it signed in and what it changed, and check any action you can't explain.
+2. **Keep an active Admin of your own.** Before you change `admin`, add an Admin account for yourself on **User accounts** with a new password, sign out, and sign in with it. The app never lets the last active Admin be deactivated or lose the role, and never lets an Admin deactivate their own account, so do this first.
+3. **Transfer the head roles.** `accounting` (Accounting Head) and `productteam` (Product Head) can't be deactivated while they hold their roles. Add an account for each real person on **User accounts**, then use **Transfer Accounting Head** and **Transfer Product Head** there. Choose Product Manager or Product Assistant as the demo account's new role.
+4. **Retire the demo accounts.** On **Accounts**, deactivate each demo account, `admin` last, while signed in as your own Admin. If a real person keeps using one, reset its password (**Password**) and change its name (**Name**) instead. You can't see whether a published password was ever changed, so reset it anyway. A reset signs that account out everywhere.
+5. **Check the result.** **Accounts** should show at least one active Admin that belongs to a real person, both head roles held by real people, and each demo account either inactive or renamed for a real person with a reset password.
+
+The demo seed also added three price books (PL000013, PL000030 and PL000034). If you don't use them, archive them on **Price books** and delete them on **Archive**.
 
 ### Product Head, Product Managers and Product Assistants
 
@@ -597,8 +633,9 @@ Used by every feature:
 shared/common/                      Money, dates and the Result type
 shared/testing/                     The test harness and the loader that finds *.spec.ts files
 backend/src/auth/                   Sign-in, tokens, auth guard and permissions
-backend/src/database/               Prisma client, row mappers, locks and first-run seeding
-backend/prisma/                     schema.prisma, migrations and the seed CLI
+backend/src/setup.ts                First-time setup: creates the first Admin (db:setup)
+backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
+backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
 backend/scripts/                    Test schema preparation
 backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)
 frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
