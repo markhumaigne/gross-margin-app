@@ -75,10 +75,11 @@ rule in `shared/accounts/user-accounts.ts` next to `renameUser`.
   "Username "x" is already taken." message). An unchanged username (exactly the same) is refused
   with "That is already the username." `canChangeOwnPassword(actor)` is true for Admins only.
 - **API** (`backend/src/accounts`):
-  - `PATCH /api/accounts/:id/username` `{ username }`: through `AccountsService.mutate`, like
-    rename, in its transaction under the users lock. A unique-index race answers "already taken".
+  - `PATCH /api/users/:id/username` `{ username }`: through `AccountsService.mutate`, like
+    rename, in its transaction under the users lock, so two changes to the same username run one
+    after the other and the second is refused by the rule.
     Returns the accounts list, as the other account actions do.
-  - `POST /api/accounts/me/password` `{ currentPassword, newPassword }`: 403 unless the actor is
+  - `POST /api/users/me/password` `{ currentPassword, newPassword }`: 403 unless the actor is
     an Admin. The current password is checked with bcrypt; a wrong one is refused (400 "The
     current password is not correct.") and logged as refused. On success it sets the hash and
     `passwordChangedAt` and returns `{ token, accounts }`, the token issued after
