@@ -60,6 +60,17 @@ export class AuthService {
     }
   }
 
+  /** Shows the signed-in account as stored now (after its own name or username changed). */
+  updateUser(account: UserAccount): void {
+    if (this.user()?.id === account.id) this.user.set(account);
+  }
+
+  /** Keeps a token the server issued to this tab (after the account's own password changed). */
+  replaceToken(token: string): void {
+    this.token = token;
+    this.saved.save(token);
+  }
+
   /** Ends the session in this browser only (e.g. after the server refused the token). */
   logout(): void {
     this.token = null;

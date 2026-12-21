@@ -129,3 +129,65 @@ test('a deactivated user is signed out on their next request', async ({ browser 
     await context.close();
   }
 });
+
+test('Admin changes a username; the person signs in with the new one', async ({ page }) => {
+  await signIn(page);
+  await navigateInApp(page, '/accounts');
+  await page.getByRole('button', { name: 'Edit username of productmanager' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit username' });
+  await dialog.getByLabel('New username').fill('maria');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Demo Product Manager now signs in as maria.');
+  await signOut(page);
+  await page.getByLabel('Username', { exact: true }).fill('productmanager');
+  await page.getByLabel('Password', { exact: true }).fill(ACCOUNTS.manager[1]);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Invalid username or password.');
+  await signIn(page, 'maria', ACCOUNTS.manager[1]);
+});
+
+test('Admin changes their own username and name and stays signed in', async ({ page }) => {
+  await signIn(page);
+  await navigateInApp(page, '/accounts');
+  await page.getByRole('button', { name: 'Edit username of admin' }).click();
+  await page
+    .getByRole('dialog', { name: 'Edit username' })
+    .getByLabel('New username')
+    .fill('chief');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Demo Admin now signs in as chief.');
+  await expect(page.getByRole('row', { name: /chief/ })).toContainText('You');
+  await page.getByRole('button', { name: 'Edit name of chief' }).click();
+  await page.getByRole('dialog', { name: 'Edit name' }).getByLabel('Name').fill('Mark Humain');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.session-user')).toHaveText('Mark Humain');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
+  await navigateInApp(page, '/price-books');
+  await expect(page).toHaveURL(/\/price-books$/);
+});
+
+test('Admin changes their own password and stays signed in', async ({ page }) => {
+  await signIn(page);
+  await navigateInApp(page, '/accounts');
+  await page.getByRole('button', { name: 'Change your password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change your password' });
+  await dialog.getByLabel('Current password').fill('Admin123!');
+  await dialog.getByLabel('New password', { exact: true }).fill('NewPass123!');
+  await dialog.getByLabel('New password again').fill('Different1!');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('The new passwords do not match.');
+  await dialog.getByLabel('New password again').fill('NewPass123!');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Your password is changed. Other sessions are signed out.',
+  );
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
+  await signOut(page);
+  await page.getByLabel('Username', { exact: true }).fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('Admin123!');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Invalid username or password.');
+  await signIn(page, 'admin', 'NewPass123!');
+});

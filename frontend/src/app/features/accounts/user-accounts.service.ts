@@ -2,7 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import type {
+  ChangeOwnPasswordRequest,
+  ChangeOwnPasswordResponse,
   ChangeRoleRequest,
+  ChangeUsernameRequest,
   RenameRequest,
   ResetPasswordRequest,
   SetAccessRequest,
@@ -36,10 +39,11 @@ export class UserAccountsService {
   readonly accountingHead = computed(() => accountingHead(this.store()));
   readonly productHead = computed(() => productHead(this.store()));
 
+  private readonly auth = inject(AuthService);
+
   constructor() {
-    const auth = inject(AuthService);
     effect(() => {
-      if (!auth.currentUser()) this.store.set([]);
+      if (!this.auth.currentUser()) this.store.set([]);
     });
   }
 
@@ -82,6 +86,26 @@ export class UserAccountsService {
     return this.settle(this.http.patch<UserAccount[]>(userUrl(targetId, 'name'), body));
   }
 
+  changeUsername(targetId: string, username: string): Promise<Result<UserAccount[]>> {
+    const body: ChangeUsernameRequest = { username };
+    return this.settle(this.http.patch<UserAccount[]>(userUrl(targetId, 'username'), body));
+  }
+
+  /** An Admin's own password; keeps the token the API issues, so this tab stays signed in. */
+  async changeOwnPassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<Result<UserAccount[]>> {
+    const body: ChangeOwnPasswordRequest = { currentPassword, newPassword };
+    const result = await apiResult(
+      firstValueFrom(this.http.post<ChangeOwnPasswordResponse>('/api/users/me/password', body)),
+    );
+    if (!result.ok) return result;
+    this.auth.replaceToken(result.value.token);
+    this.keep(result.value.accounts);
+    return { ok: true, value: result.value.accounts };
+  }
+
   resetPassword(targetId: string, password: string): Promise<Result<UserAccount[]>> {
     const body: ResetPasswordRequest = { password };
     return this.settle(this.http.post<UserAccount[]>(userUrl(targetId, 'password'), body));
@@ -103,7 +127,15 @@ export class UserAccountsService {
 
   private async settle(request: Observable<UserAccount[]>): Promise<Result<UserAccount[]>> {
     const result = await apiResult(firstValueFrom(request));
-    if (result.ok) this.store.set(result.value);
+    if (result.ok) this.keep(result.value);
     return result;
+  }
+
+  /** Stores the list, and the signed-in account's own row, so the header follows its changes. */
+  private keep(users: UserAccount[]): void {
+    this.store.set(users);
+    const me = this.auth.currentUser();
+    const mine = me && users.find((u) => u.id === me.id);
+    if (mine) this.auth.updateUser(mine);
   }
 }
