@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures';
 import type { Page } from '../fixtures';
-import { ACCOUNTS, signIn, signOut } from '../helpers';
+import { ACCOUNTS, apiToken, signIn, signOut } from '../helpers';
 
 // The activity log is append-only, so it is never reset between tests: each test looks at the
 // newest entries, which are its own.
@@ -83,7 +83,7 @@ test('product staff see only their own activity; Admin sees everyone and filters
   await signIn(page, ...ACCOUNTS.admin);
   await openActivity(page);
   await expect(page.getByText("You see every account's activity.")).toBeVisible();
-  await page.getByLabel('Person').selectOption('productmanager');
+  await page.getByLabel('Person').selectOption({ label: 'Demo Product Manager (productmanager)' });
   await page.getByLabel('Action').selectOption('auth.signed-out');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(rows(page).first()).toContainText('Signed out');
@@ -123,4 +123,33 @@ test('the filtered list exports to Excel, and the export is logged', async ({ pa
   expect(download.suggestedFilename()).toMatch(/^Activity_Log_\d{8}_\d{6}\.xlsx$/);
   await expect(page.getByRole('status')).toHaveText('Exported the filtered activity log to Excel.');
   await expect(rows(page).first()).toContainText('Exported activity log');
+});
+
+test('the Person filter shows one entry per account after a username change', async ({ page }) => {
+  await apiToken(page, ...ACCOUNTS.manager);
+  const admin = await apiToken(page, ...ACCOUNTS.admin);
+  const changed = await page.request.patch('/api/users/u-4/username', {
+    headers: { Authorization: `Bearer ${admin}` },
+    data: { username: 'maria' },
+  });
+  expect(changed.status()).toBe(200);
+  await apiToken(page, 'maria', ACCOUNTS.manager[1]);
+
+  await signIn(page, ...ACCOUNTS.admin);
+  await openActivity(page);
+  const person = page.getByLabel('Person');
+  await expect(person.locator('option', { hasText: 'Demo Product Manager (maria)' })).toHaveCount(
+    1,
+  );
+  await person.selectOption({ label: 'Demo Product Manager (maria)' });
+  await page.getByLabel('Action').selectOption('auth.signed-in');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(rows(page).nth(0)).toContainText('Signed in as maria');
+  await expect(rows(page).nth(1)).toContainText('Signed in as productmanager');
+
+  // An old link names a username, and finds only what was done under it.
+  await page.goto('/activity?person=productmanager');
+  await expect(rows(page).first()).toContainText('productmanager');
+  const people = await rows(page).locator('td:nth-child(2)').allTextContents();
+  expect(people.some((p) => p.includes('maria'))).toBe(false);
 });

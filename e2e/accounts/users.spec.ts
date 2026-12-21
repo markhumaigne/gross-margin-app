@@ -191,3 +191,27 @@ test('Admin changes their own password and stays signed in', async ({ page }) =>
   await expect(page.getByRole('alert')).toHaveText('Invalid username or password.');
   await signIn(page, 'admin', 'NewPass123!');
 });
+
+test('Activity on Accounts follows the account after a username change', async ({ page }) => {
+  await signIn(page, ...ACCOUNTS.accounting);
+  await signOut(page);
+  await signIn(page);
+  await navigateInApp(page, '/accounts');
+  await page.getByRole('button', { name: 'Edit username of accounting' }).click();
+  await page
+    .getByRole('dialog', { name: 'Edit username' })
+    .getByLabel('New username')
+    .fill('karen');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Demo Accountant now signs in as karen.');
+  await signOut(page);
+  await signIn(page, 'karen', ACCOUNTS.accounting[1]);
+  await signOut(page);
+  await signIn(page);
+  await navigateInApp(page, '/accounts');
+  await page.getByRole('link', { name: 'Activity of karen' }).click();
+  await expect(page).toHaveURL(/\/activity\?account=u-2$/);
+  const entries = page.getByRole('table', { name: 'Activity log' }).locator('tbody tr');
+  await expect(entries.filter({ hasText: 'Signed in as karen' }).first()).toBeVisible();
+  await expect(entries.filter({ hasText: 'Signed in as accounting' }).first()).toBeVisible();
+});

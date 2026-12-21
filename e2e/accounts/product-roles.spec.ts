@@ -98,7 +98,7 @@ test('a resigned Product Manager cannot sign in; their account and activity stay
   await expect(row.getByRole('button', { name: 'Activate productmanager' })).toHaveCount(0);
 
   await row.getByRole('link', { name: 'Activity of productmanager' }).click();
-  await expect(page).toHaveURL(/\/activity\?person=productmanager$/);
+  await expect(page).toHaveURL(/\/activity\?account=u-4$/);
   // Their own entries, newest first: the sign-out, then the price book they deactivated.
   const entries = page.getByRole('table', { name: 'Activity log' }).locator('tbody tr');
   await expect(entries.nth(0)).toContainText('Signed out');
