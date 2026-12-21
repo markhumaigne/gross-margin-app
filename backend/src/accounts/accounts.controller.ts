@@ -12,6 +12,7 @@ import {
 import { z } from 'zod';
 import type {
   ChangeRoleRequest,
+  ChangeUsernameRequest,
   RenameRequest,
   ResetPasswordRequest,
   SetAccessRequest,
@@ -59,6 +60,7 @@ const draftSchema = z
 const roleSchema = z.object({ role }).strict();
 const activeSchema = z.object({ active: z.boolean() }).strict();
 const nameSchema = z.object({ displayName: z.string().max(200) }).strict();
+const usernameSchema = z.object({ username: z.string().max(100) }).strict();
 const passwordSchema = z.object({ password: z.string().max(200) }).strict();
 const transferSchema = z
   .object({ newHolderId: z.string().trim().max(100), previousHolderRole: assignableRole })
@@ -132,6 +134,15 @@ export class AccountsController {
     @Body() body: RenameRequest,
   ): Promise<UserAccount[]> {
     return this.accounts.rename(actor, id, parse(nameSchema, body).displayName);
+  }
+
+  @Patch(':id/username')
+  changeUsername(
+    @CurrentUser() actor: UserAccount,
+    @Param('id') id: string,
+    @Body() body: ChangeUsernameRequest,
+  ): Promise<UserAccount[]> {
+    return this.accounts.changeUsername(actor, id, parse(usernameSchema, body).username);
   }
 
   @Post(':id/password')

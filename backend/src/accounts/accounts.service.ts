@@ -21,6 +21,7 @@ import {
   addUser,
   canManageAccount,
   changeRole,
+  changeUsername,
   checkPasswordReset,
   NewUserDraft,
   renameUser,
@@ -144,6 +145,25 @@ export class AccountsService {
       },
       (users) => renameUser(users, actor, targetId, name),
       { skipUnchanged: true },
+    );
+  }
+
+  /**
+   * A new username for the account. Under the users lock, so two changes to one username run one
+   * after the other and the rule refuses the second. Sessions carry the account id: nobody is
+   * signed out.
+   */
+  changeUsername(actor: UserAccount, targetId: string, username: string): Promise<UserAccount[]> {
+    const wanted = username.trim();
+    return this.mutate(
+      actor,
+      {
+        action: 'account.username-changed',
+        targets: (users) => [this.usernameOf(actor, users, targetId), wanted],
+        summary: (users) =>
+          `${this.labelOf(actor, users, targetId)}: username ${this.usernameOf(actor, users, targetId)} → ${wanted}`,
+      },
+      (users) => changeUsername(users, actor, targetId, username),
     );
   }
 
