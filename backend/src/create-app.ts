@@ -1,13 +1,18 @@
 import { NestFactory } from '@nestjs/core';
-import { json } from 'express';
 import { AppModule } from './app.module';
-export async function createApplication(quiet = false) {
-  const app = await NestFactory.create(AppModule, {
+import { DEFAULT_REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
+/**
+ * The API. Request bodies are read only after the sign-in guard, by RequestBodyInterceptor, each
+ * up to its operation's limit; tests pass small `limits`.
+ */
+export async function createApplication(
+  quiet = false,
+  limits: RequestLimits = DEFAULT_REQUEST_LIMITS,
+) {
+  const app = await NestFactory.create(AppModule.withLimits(limits), {
     bodyParser: false,
     ...(quiet ? { logger: false as const } : {}),
   });
-  // The export request posts the calculated result back; keep this above MAX_RESULT_BYTES.
-  app.use(json({ limit: '101mb' }));
   app.use(
     (
       _request: unknown,

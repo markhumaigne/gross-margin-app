@@ -1,5 +1,5 @@
-import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { DynamicModule, Module } from '@nestjs/common';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ActivityCleanupService } from './activity/activity-cleanup.service';
 import { ActivityController } from './activity/activity.controller';
 import { ActivityLogService } from './activity/activity-log.service';
@@ -20,6 +20,8 @@ import { ExcelExportService } from './calculator/excel/excel-export.service';
 import { CalculationService } from './calculator/calculation/calculation.service';
 import { ConfigService } from './calculator/config/config.service';
 import { HealthController } from './health.controller';
+import { RequestBodyInterceptor } from './requests/request-body';
+import { REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
 @Module({
   controllers: [
     ExcelController,
@@ -44,6 +46,13 @@ import { HealthController } from './health.controller';
     ActivityLogService,
     ActivityCleanupService,
     { provide: APP_GUARD, useClass: AuthGuard },
+    // Reads request bodies; runs after the guard, so refused requests are never read.
+    { provide: APP_INTERCEPTOR, useClass: RequestBodyInterceptor },
   ],
 })
-export class AppModule {}
+export class AppModule {
+  /** The module with its request size limits (see createApplication). */
+  static withLimits(limits: RequestLimits): DynamicModule {
+    return { module: AppModule, providers: [{ provide: REQUEST_LIMITS, useValue: limits }] };
+  }
+}
