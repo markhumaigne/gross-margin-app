@@ -3,13 +3,12 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Post,
   Query,
   Res,
   UploadedFile,
-  UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
@@ -28,11 +27,9 @@ import { CalculationService } from '../calculation/calculation.service';
 import { ConfigService } from '../config/config.service';
 import { ExcelService, FIELDS } from './excel.service';
 import { ExcelExportService } from './excel-export.service';
-import { uploadOptions } from './upload';
 import { CurrentUser, RequirePermission } from '../../auth/permissions';
-
-/** Largest calculated result sent to the browser (it is posted back to /api/excel/export). */
-export const MAX_RESULT_BYTES = 100 * 1024 * 1024;
+import { JsonBody, WorkbookUpload } from '../../requests/request-body';
+import { REQUEST_LIMITS, RequestLimits, tooLargeMessage } from '../../requests/request-limits';
 
 /** PS Support sent by the browser (price books live there); ₱ per unit with up to 2 decimals. */
 const priceSupportSchema = z
@@ -83,12 +80,13 @@ export class ExcelController {
     private readonly exporter: ExcelExportService,
     private readonly config: ConfigService,
     private readonly activity: ActivityLogService,
+    @Inject(REQUEST_LIMITS) private readonly limits: RequestLimits,
   ) {}
   @Get('config/defaults') defaults() {
     return this.config.defaults();
   }
   @Post('excel/preview')
-  @UseInterceptors(FileInterceptor('file', uploadOptions))
+  @WorkbookUpload('file')
   async preview(
     @CurrentUser() actor: UserAccount,
     @UploadedFile() file: Express.Multer.File,
@@ -113,7 +111,7 @@ export class ExcelController {
     return preview;
   }
   @Post('config/import')
-  @UseInterceptors(FileInterceptor('file', uploadOptions))
+  @WorkbookUpload('file')
   async import(@CurrentUser() actor: UserAccount, @UploadedFile() file: Express.Multer.File) {
     const fileName = file?.originalname ?? '';
     const base = this.entry(actor, 'calculator.config-imported', fileName);
@@ -121,7 +119,9 @@ export class ExcelController {
     await this.activity.record({ ...base, details: { fileName, ...configCounts(imported) } });
     return imported;
   }
-  @Post('config/export') async configExport(
+  @Post('config/export')
+  @JsonBody('settingsExport')
+  async configExport(
     @CurrentUser() actor: UserAccount,
     @Body() body: unknown,
     @Res() response: Response,
@@ -136,7 +136,7 @@ export class ExcelController {
     this.download(response, buffer, fileName);
   }
   @Post('excel/calculate')
-  @UseInterceptors(FileInterceptor('sales', uploadOptions))
+  @WorkbookUpload('sales')
   async calculate(
     @CurrentUser() actor: UserAccount,
     @UploadedFile() file: Express.Multer.File,
@@ -163,12 +163,12 @@ export class ExcelController {
       const c = this.config.validate(input.configuration);
       const sales = this.excel.parse(file, input.sales);
       const result = this.calculator.calculate(sales, c, input.priceSupport ?? []);
-      if (Buffer.byteLength(JSON.stringify(result)) > MAX_RESULT_BYTES)
-        throw new BadRequestException(
-          'The calculated report exceeds the 100 MB session limit. Split the reports into smaller batches.',
-        );
+      const response = { result, exportToken: this.sign(result) };
+      // The browser posts exactly this back to download the report, so it must fit that limit.
+      if (Buffer.byteLength(JSON.stringify(response)) > this.limits.reportDownload)
+        throw new BadRequestException(tooLargeMessage('reportDownload', this.limits));
       return {
-        response: { result, exportToken: this.sign(result) },
+        response,
         rows: sales.length,
         sheet: input.sales.sheet,
       };
@@ -191,7 +191,9 @@ export class ExcelController {
     });
     return response;
   }
-  @Post('excel/export') async export(
+  @Post('excel/export')
+  @JsonBody('reportDownload')
+  async export(
     @CurrentUser() actor: UserAccount,
     @Body() body: { result?: Calculation; exportToken?: string },
     @Res() response: Response,

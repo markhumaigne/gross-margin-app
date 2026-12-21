@@ -142,6 +142,7 @@ After that, each merge to `main` updates the server by itself once **Automatic d
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
 - **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too. Traefik itself is not changed.
+- **Request size limits.** nginx (`deploy/nginx.conf`) allows each kind of request a little more than the API does (see **Request size limits** under **Limits and data handling**), so the API is the one that refuses, with a message saying what to do. Anything larger nginx refuses itself with a general JSON message. When you change a limit in `backend/src/requests/request-limits.ts`, change the matching `client_max_body_size` too.
 - **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. With the default, reports up to about 22,000 rows work. A larger one stops the API with "JavaScript heap out of memory" in `docker compose logs api`, and the API restarts. Raise the limit only if the server has that much memory free beside everything else it runs.
 - **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. Automatic deploys build on GitHub instead. To update by hand on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
 
@@ -586,6 +587,8 @@ Calculation options contain sales: {sheet, headerRow, mapping, costBasis, paymen
 
 Export is signed with a random in-memory HMAC key. Modified results or results from a previous API process must be recalculated. Calculation results and uploaded files are never written to the database.
 
+A request body is read only after the sign-in and permission checks pass, so a request without a valid session gets 401 (or 403 without the permission) before any of its body is read. Each route reads up to its operation's limit (see **Request size limits**). Over it, the answer is 413 with a message that says what to do. Invalid JSON is 400 "The request is not valid JSON."
+
 ## Limits and data handling
 
 Uploads and reports stay in memory and are never written to the database. The browser retains the calculator session until reload. The sign-in token is the only thing kept in browser storage: sessionStorage, until you sign out or close the tab. Only an explicit download saves a file. Responses use Cache-Control: no-store. No localStorage or cookies are used.
@@ -593,6 +596,22 @@ Uploads and reports stay in memory and are never written to the database. The br
 Limits: one file per request, 10 MB/file, 30 worksheets, 50,000 rows, 200 columns, 100 MB expanded ZIP content, 2,000 ZIP entries and 100 MB serialized result (a 17-day, 43,240-row ZenPOS export produces about 56 MB; a one-day export about 4 MB). Password-protected files are unsupported. Only genuine Excel ZIP/OLE content is accepted. Split larger reports into batches.
 
 ExcelJS writes Product IDs and original Payment text as literal string cells (never formula objects), keeping their values exact and inert. Other source strings beginning with formula-like characters are escaped. Imported configuration formulas are rejected.
+
+### Request size limits
+
+Ordinary requests may be at most 100 KB. The operations below have their own limits, sized to the data they carry (`backend/src/requests/request-limits.ts`):
+
+| Operation                         | Routes                                                                              | Limit          | Why                                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Sign in                           | `POST /api/auth/login`                                                              | 10 KB          | A username and a password, read before sign-in (see **Sign-in limits**)                                                       |
+| Everything else (default)         | all other routes                                                                    | 100 KB         | The largest is a Price ID access list at its 2,000-ID cap, under 100 KB                                                       |
+| Create, save or import price book | `POST /api/price-books`, `PUT /api/price-books/:id`, `POST /api/price-books/import` | 10 MB          | A price book at its 20,000-product cap is about 7 MB to save and 4 MB to import                                               |
+| Export calculator settings        | `POST /api/config/export`                                                           | 1 MB           | The default settings are 3.5 KB                                                                                               |
+| Download a calculated report      | `POST /api/excel/export`                                                            | 100 MB         | The browser posts the result back. Calculate refuses a result that wouldn't fit, so every result it returns can be downloaded |
+| Upload a workbook                 | `POST /api/excel/preview`, `POST /api/config/import`, `POST /api/excel/calculate`   | 10 MB per file | One Sales Report or settings workbook                                                                                         |
+| Calculate options                 | `POST /api/excel/calculate` (the `options` field)                                   | 8 MB           | Settings plus every Support entry of PS books that aren't archived; 100,000 entries are about 7 MB                            |
+
+A request over its limit is refused with a message naming what was too large and what to do, for example "This report is too large to download (over 100 MB). Split the Sales Report into shorter date ranges and calculate each one."
 
 ## Tests
 
@@ -620,7 +639,7 @@ Browser tests use isolated API/frontend ports 3100/4300 and close their servers 
 
 `npm test` also runs the checks in `shared/` and `frontend/src/`: money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
-Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules and row mapping. Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
+Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules, row mapping and request size limits (with small limits: both sides of each boundary, separate upload and JSON limits, and refusals before a body is read). Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
 
 ## Project layout
 
@@ -642,6 +661,7 @@ shared/testing/                     The test harness and the loader that finds *
 backend/src/auth/                   Sign-in, tokens, auth guard and permissions
 backend/src/setup.ts                First-time setup: creates the first Admin (db:setup)
 backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
+backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
 backend/scripts/                    Test schema preparation
 backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)

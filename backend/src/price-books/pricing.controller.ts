@@ -22,6 +22,7 @@ import type {
 import type { PriceBookDraft, PricingSnapshot } from '../../../shared/price-books/price-books';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
+import { JsonBody } from '../requests/request-body';
 import {
   activeSchema,
   archiveSchema,
@@ -50,6 +51,7 @@ export class PricingController {
   }
 
   @Post('price-books')
+  @JsonBody('priceBook')
   create(
     @CurrentUser() actor: UserAccount,
     @Body() body: PriceBookDraft,
@@ -59,6 +61,7 @@ export class PricingController {
 
   @Post('price-books/import')
   @RequirePermission('price-book-import')
+  @JsonBody('priceBook')
   importBook(
     @CurrentUser() actor: UserAccount,
     @Body() body: PriceBookImportRequest,
@@ -68,6 +71,7 @@ export class PricingController {
   }
 
   @Put('price-books/:id')
+  @JsonBody('priceBook')
   update(
     @CurrentUser() actor: UserAccount,
     @Param('id') id: string,

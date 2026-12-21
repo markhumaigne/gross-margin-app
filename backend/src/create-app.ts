@@ -1,16 +1,23 @@
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import { AppModule } from './app.module';
-export async function createApplication(quiet = false) {
-  const app = await NestFactory.create(AppModule, {
+import { DEFAULT_REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
+/**
+ * The API. Request bodies are read only after the sign-in guard, by RequestBodyInterceptor, each
+ * up to its operation's limit; tests pass small `limits`. The public sign-in is the exception: its
+ * body is read below, up to 10 KB, and the interceptor then leaves it as it is.
+ */
+export async function createApplication(
+  quiet = false,
+  limits: RequestLimits = DEFAULT_REQUEST_LIMITS,
+) {
+  const app = await NestFactory.create(AppModule.withLimits(limits), {
     bodyParser: false,
     ...(quiet ? { logger: false as const } : {}),
   });
   // A username and a password are small; the public sign-in never reads a large body.
   // (Express matches this path without regard to case or a trailing slash, as it does the route.)
   app.use('/api/auth/login', json({ limit: '10kb' }));
-  // The export request posts the calculated result back; keep this above MAX_RESULT_BYTES.
-  app.use(json({ limit: '101mb' }));
   app.use(
     (
       _request: unknown,
