@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type {
+  ChangeOwnPasswordRequest,
+  ChangeOwnPasswordResponse,
   ChangeRoleRequest,
   ChangeUsernameRequest,
   RenameRequest,
@@ -23,6 +25,7 @@ import type {
 import type { NewUserDraft, UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser, RequirePermission } from '../auth/permissions';
 import { AccountsService } from './accounts.service';
+import { OwnPasswordService } from './own-password.service';
 
 const role = z.enum([
   'admin',
@@ -62,6 +65,9 @@ const activeSchema = z.object({ active: z.boolean() }).strict();
 const nameSchema = z.object({ displayName: z.string().max(200) }).strict();
 const usernameSchema = z.object({ username: z.string().max(100) }).strict();
 const passwordSchema = z.object({ password: z.string().max(200) }).strict();
+const ownPasswordSchema = z
+  .object({ currentPassword: z.string().max(200), newPassword: z.string().max(200) })
+  .strict();
 const transferSchema = z
   .object({ newHolderId: z.string().trim().max(100), previousHolderRole: assignableRole })
   .strict();
@@ -79,7 +85,10 @@ function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
 @Controller('api/users')
 @RequirePermission('users')
 export class AccountsController {
-  constructor(private readonly accounts: AccountsService) {}
+  constructor(
+    private readonly accounts: AccountsService,
+    private readonly ownPassword: OwnPasswordService,
+  ) {}
 
   @Get()
   list(@CurrentUser() actor: UserAccount): Promise<UserAccount[]> {
@@ -143,6 +152,17 @@ export class AccountsController {
     @Body() body: ChangeUsernameRequest,
   ): Promise<UserAccount[]> {
     return this.accounts.changeUsername(actor, id, parse(usernameSchema, body).username);
+  }
+
+  /** An Admin's own password. Declared before `:id/password`, so `me` is never read as an id. */
+  @Post('me/password')
+  @HttpCode(200)
+  changeOwnPassword(
+    @CurrentUser() actor: UserAccount,
+    @Body() body: ChangeOwnPasswordRequest,
+  ): Promise<ChangeOwnPasswordResponse> {
+    const { currentPassword, newPassword } = parse(ownPasswordSchema, body);
+    return this.ownPassword.change(actor, currentPassword, newPassword);
   }
 
   @Post(':id/password')

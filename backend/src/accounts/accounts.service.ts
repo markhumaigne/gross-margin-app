@@ -14,7 +14,7 @@ import {
   normalizeAccess,
   PriceAccess,
 } from '../../../shared/price-books/price-access';
-import type { Result } from '../../../shared/common/result';
+import { ok, type Result } from '../../../shared/common/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/accounts/roles';
 import {
   ACCOUNT_NOT_FOUND,
@@ -191,6 +191,28 @@ export class AccountsService {
             before: null,
             after: 'Reset',
           },
+        ],
+      },
+    );
+  }
+
+  /**
+   * Stores an Admin's own new password, already checked by OwnPasswordService. Like a reset, it
+   * signs out the account's other sessions.
+   */
+  changeOwnPassword(actor: UserAccount, hash: string): Promise<UserAccount[]> {
+    return this.mutate(
+      actor,
+      {
+        action: 'account.password-changed',
+        targets: () => [actor.username],
+        summary: () => 'Own password',
+      },
+      (users) => ok([...users]),
+      {
+        passwordReset: { id: actor.id, hash },
+        extraChanges: () => [
+          { field: 'Password', item: actor.username, before: null, after: 'Changed' },
         ],
       },
     );

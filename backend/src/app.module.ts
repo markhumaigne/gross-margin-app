@@ -6,6 +6,7 @@ import { ActivityLogService } from './activity/activity-log.service';
 import { AccountsController } from './accounts/accounts.controller';
 import { AccountsRepository } from './accounts/accounts.repository';
 import { AccountsService } from './accounts/accounts.service';
+import { OwnPasswordService } from './accounts/own-password.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthService } from './auth/auth.service';
@@ -41,6 +42,7 @@ import { REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
     TokenService,
     AccountsRepository,
     AccountsService,
+    OwnPasswordService,
     PricingRepository,
     PricingService,
     AuthService,

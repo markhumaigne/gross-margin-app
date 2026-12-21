@@ -132,6 +132,7 @@ test('a changed username signs in, the old one does not, and the session survive
     assert.equal((await repository.findForSession('u-2'))?.account.username, 'karen');
     const entry = await db.activityLog.findFirstOrThrow({
       where: { action: 'account.username-changed' },
+      orderBy: { id: 'desc' },
     });
     assert.equal(entry.result, 'succeeded');
     assert.deepEqual(entry.targets, ['accounting', 'karen']);
@@ -181,6 +182,7 @@ test('the Product Head changes their team’s usernames only', async () => {
     assert.equal((await repository.findById('u-1'))?.username, 'admin');
     const refused = await db.activityLog.findFirstOrThrow({
       where: { action: 'account.username-changed', result: 'refused' },
+      orderBy: { id: 'desc' },
     });
     assert.equal(refused.reason, 'Account not found.');
   } finally {
