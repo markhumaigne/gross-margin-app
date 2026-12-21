@@ -22,6 +22,7 @@ const setup = (db: unknown) => {
   const accounts = new AccountsService(prisma, repository, activity);
   return {
     repository,
+    accounts,
     tokens,
     limiter,
     own: new OwnPasswordService(accounts, repository, activity, limiter, tokens),
@@ -94,6 +95,27 @@ test('a wrong current password is refused, logged and counted', async () => {
     assert.ok(limiter.retryAfter('admin') > 0);
     await assert.rejects(
       own.change(admin, 'Admin123!', 'NewPass123!'),
+      (e: { status?: number }) => e.status === 429,
+    );
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('changing the username does not reset the count of wrong current passwords', async () => {
+  const db = await freshDb();
+  try {
+    const { repository, accounts, own } = setup(db);
+    const admin = (await repository.findById('u-1'))!;
+    for (let i = 0; i < 5; i++)
+      await assert.rejects(own.change(admin, 'nope', 'NewPass123!'), (e: { status?: number }) =>
+        [400, 429].includes(e.status ?? 0),
+      );
+    await accounts.changeUsername(admin, 'u-1', 'chief');
+    const renamed = (await repository.findById('u-1'))!;
+    assert.equal(renamed.username, 'chief');
+    await assert.rejects(
+      own.change(renamed, 'Admin123!', 'NewPass123!'),
       (e: { status?: number }) => e.status === 429,
     );
   } finally {

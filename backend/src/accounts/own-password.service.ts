@@ -20,11 +20,15 @@ export const CURRENT_PASSWORD_WRONG = 'The current password is not correct.';
 /**
  * An Admin changing their own password on Accounts. The current password is checked first, and a
  * wrong one counts as a failed sign-in for the username, so a session left open can't be used to
- * guess it without limit. The tab that made the change gets a token issued after it; every other
+ * guess it without limit. It also counts against the account itself, so changing the username (which
+ * needs no password) does not start a fresh count. The tab that made the change gets a token issued after it; every other
  * session of the account is signed out.
  */
 @Injectable()
 export class OwnPasswordService {
+  /** Wrong current passwords per account id; its own counts, so sign-in input can't reach them. */
+  private readonly byAccount = new SignInLimiter();
+
   constructor(
     private readonly accounts: AccountsService,
     private readonly repository: AccountsRepository,
@@ -61,12 +65,13 @@ export class OwnPasswordService {
 
   private async check(actor: UserAccount, currentPassword: string, newPassword: string) {
     if (!canChangeOwnPassword(actor)) throw new ForbiddenException(OWN_PASSWORD_ADMINS_ONLY);
-    const waiting = this.limiter.retryAfter(actor.username);
+    const waiting = this.waiting(actor);
     if (waiting > 0) throw new SignInLimitedException(waiting);
     const problem = checkPassword(newPassword);
     if (problem) throw new BadRequestException(problem);
     // Counted before the check, as sign-in does; taken back if the password could not be checked.
-    const retract = this.limiter.failed(actor.username);
+    const retractUsername = this.limiter.failed(actor.username);
+    const retractAccount = this.byAccount.failed(actor.id);
     let matches: boolean;
     try {
       const found = await this.repository.findForSignIn(actor.username);
@@ -74,15 +79,22 @@ export class OwnPasswordService {
         found?.account.id === actor.id &&
         (await bcrypt.compare(currentPassword, found.passwordHash));
     } catch (error) {
-      retract();
+      retractUsername();
+      retractAccount();
       throw error;
     }
     if (!matches) {
-      const wait = this.limiter.retryAfter(actor.username);
+      const wait = this.waiting(actor);
       throw wait > 0
         ? new SignInLimitedException(wait)
         : new BadRequestException(CURRENT_PASSWORD_WRONG);
     }
     this.limiter.succeeded(actor.username);
+    this.byAccount.succeeded(actor.id);
+  }
+
+  /** Seconds until this account may try again: the longer of its username's and its own pause. */
+  private waiting(actor: UserAccount): number {
+    return Math.max(this.limiter.retryAfter(actor.username), this.byAccount.retryAfter(actor.id));
   }
 }

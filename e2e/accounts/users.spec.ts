@@ -146,6 +146,25 @@ test('Admin changes a username; the person signs in with the new one', async ({ 
   await signIn(page, 'maria', ACCOUNTS.manager[1]);
 });
 
+test('an account change on Accounts does not reload the price books', async ({ page }) => {
+  await signIn(page);
+  await navigateInApp(page, '/accounts');
+  await expect(page.getByRole('table', { name: 'Accounts' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const reloads: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/pricing')
+      reloads.push(request.url());
+  });
+  await page.getByRole('button', { name: 'Edit username of productmanager' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit username' });
+  await dialog.getByLabel('New username').fill('maria');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Demo Product Manager now signs in as maria.');
+  await page.waitForLoadState('networkidle');
+  expect(reloads).toEqual([]);
+});
+
 test('Admin changes their own username and name and stays signed in', async ({ page }) => {
   await signIn(page);
   await navigateInApp(page, '/accounts');

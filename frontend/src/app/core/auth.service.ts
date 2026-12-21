@@ -60,9 +60,14 @@ export class AuthService {
     }
   }
 
-  /** Shows the signed-in account as stored now (after its own name or username changed). */
+  /**
+   * Shows the signed-in account as stored now (after its own name or username changed). An
+   * unchanged copy is ignored: whatever follows the signed-in user (the price book workspace
+   * starts over on every change) must not react to each list the Accounts page loads.
+   */
   updateUser(account: UserAccount): void {
-    if (this.user()?.id === account.id) this.user.set(account);
+    const current = this.user();
+    if (current?.id === account.id && !sameAccount(current, account)) this.user.set(account);
   }
 
   /** Keeps a token the server issued to this tab (after the account's own password changed). */
@@ -103,4 +108,16 @@ export class AuthService {
   can(permission: Permission): boolean {
     return hasPermission(this.role(), permission);
   }
+}
+
+/** Whether two copies of an account show the same thing. */
+function sameAccount(a: UserAccount, b: UserAccount): boolean {
+  return (
+    a.username === b.username &&
+    a.displayName === b.displayName &&
+    a.role === b.role &&
+    a.active === b.active &&
+    a.resignedAt === b.resignedAt &&
+    JSON.stringify(a.access) === JSON.stringify(b.access)
+  );
 }
