@@ -25,6 +25,7 @@ Every feature also uses:
 | `shared/testing/` | The test harness and the loader that finds checks |
 | `backend/src/auth/` | Sign-in, tokens, the auth guard and permissions |
 | `backend/src/database/` | Prisma client, row mappers, advisory locks, first-run seeding |
+| `backend/src/requests/` | Request size limits per operation and the interceptor that reads every request body, after the auth guard |
 | `backend/src/` (top level) | `main.ts`, `create-app.ts`, `app.module.ts`, `env.ts`, the health check |
 | `frontend/src/app/core/` | The shell, the sign-in and access-denied pages, auth service, guards, interceptor, API and download helpers |
 | `backend/test/`, `frontend/test/` | Test runners and helpers |
