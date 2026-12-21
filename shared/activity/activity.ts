@@ -109,8 +109,10 @@ export interface ActivityEntry extends ActivitySummary {
 }
 
 export interface ActivityFilter {
-  /** Username of the person who acted (case-insensitive). */
+  /** Username of the person who acted (case-insensitive), as it was when they acted. */
   person?: string;
+  /** The account that acted (its id), under every username it has had. */
+  account?: string;
   role?: Role;
   action?: ActivityAction;
   /** A Price ID, username or file name the action affected (case-insensitive, exact). */
@@ -130,8 +132,13 @@ export interface ActivityPage {
   retentionDays: number;
 }
 
-/** Someone who appears in the log, for the person filter. */
+/**
+ * Someone who appears in the log, for the person filter: one per account, with its latest username
+ * and name, or one per username for entries with no account (a failed sign-in for an unknown
+ * username, the setup command).
+ */
 export interface ActivityPerson {
+  accountId: string | null;
   username: string;
   name: string;
 }
@@ -240,6 +247,8 @@ export function validateActivityFilter(raw: Record<string, unknown>): ActivityFi
   const filter: ActivityFilter = {};
   const person = text('person');
   if (person) filter.person = person.slice(0, 100);
+  const account = text('account');
+  if (account) filter.account = account.slice(0, 100);
   const role = text('role');
   if (role) {
     if (!Object.prototype.hasOwnProperty.call(ROLE_LABELS, role)) return 'Unknown role.';

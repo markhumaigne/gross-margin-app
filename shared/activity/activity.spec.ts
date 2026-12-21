@@ -127,6 +127,7 @@ test('filters from the browser are checked and trimmed', () => {
     },
   );
   assert.deepEqual(validateActivityFilter({ person: '', role: ['admin'] }), {});
+  assert.deepEqual(validateActivityFilter({ account: ' u-2 ' }), { account: 'u-2' });
   assert.equal(validateActivityFilter({ role: 'owner' }), 'Unknown role.');
   assert.equal(validateActivityFilter({ action: 'toString' }), 'Unknown action.');
   assert.equal(

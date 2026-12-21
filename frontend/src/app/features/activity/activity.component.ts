@@ -132,7 +132,9 @@ export class ActivityComponent {
       // Someone with no entries yet is still a valid filter; keep them selectable.
       const known = result.value.some((p) => p.username.toLowerCase() === person.toLowerCase());
       this.people.set(
-        person && !known ? [...result.value, { username: person, name: '' }] : result.value,
+        person && !known
+          ? [...result.value, { accountId: null, username: person, name: '' }]
+          : result.value,
       );
     });
   }

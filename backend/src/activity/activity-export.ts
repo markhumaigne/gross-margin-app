@@ -21,6 +21,7 @@ export function changeLine(change: ActivityChange): string {
 
 const FILTER_LABELS: Record<keyof ActivityFilter, string> = {
   person: 'Person',
+  account: 'Person',
   role: 'Role',
   action: 'Action',
   record: 'Record',
@@ -37,10 +38,14 @@ function filterValue(key: keyof ActivityFilter, value: string): string {
 }
 
 /** "Person: admin; From: 2026-11-01", or "None" when nothing is filtered. */
-export function describeFilter(filter: ActivityFilter): string {
+export function describeFilter(filter: ActivityFilter, accountLabel?: string): string {
   const parts = (Object.keys(FILTER_LABELS) as (keyof ActivityFilter)[])
     .filter((key) => filter[key])
-    .map((key) => `${FILTER_LABELS[key]}: ${filterValue(key, filter[key] as string)}`);
+    .map((key) => {
+      const value = filter[key] as string;
+      const shown = key === 'account' ? (accountLabel ?? value) : filterValue(key, value);
+      return `${FILTER_LABELS[key]}: ${shown}`;
+    });
   return parts.length ? parts.join('; ') : 'None';
 }
 
@@ -50,6 +55,8 @@ export async function activityWorkbook(
   filter: ActivityFilter,
   exportedBy: string,
   exportedAt: Date,
+  /** How to name the account in `filter.account`, e.g. "Karen Labor (karen)". */
+  accountLabel?: string,
 ): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = 'Ledger';
@@ -109,7 +116,7 @@ export async function activityWorkbook(
       item: 'Exported at',
       value: formatManilaTime(exportedAt.toISOString()) + ' (Philippine time)',
     },
-    { item: 'Filters', value: safe(describeFilter(filter)) },
+    { item: 'Filters', value: safe(describeFilter(filter, accountLabel)) },
     { item: 'Entries', value: entries.length },
   ]);
   return Buffer.from(await book.xlsx.writeBuffer());

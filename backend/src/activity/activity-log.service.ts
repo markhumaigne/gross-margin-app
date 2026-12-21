@@ -191,20 +191,21 @@ export class ActivityLogService {
   /** Everyone who appears in the entries the viewer may see, with their most recent name. */
   async people(viewer: UserAccount): Promise<ActivityPerson[]> {
     const groups = await this.prisma.activityLog.groupBy({
-      by: ['actorUsername', 'actorName'],
+      by: ['actorId', 'actorUsername', 'actorName'],
       where: this.where(viewer, {}),
       _max: { occurredAt: true },
     });
-    const latest = new Map<string, { username: string; name: string; at: number }>();
+    // One per account, whatever usernames it acted under; entries with no account by username.
+    const latest = new Map<string, ActivityPerson & { at: number }>();
     for (const g of groups) {
-      const key = g.actorUsername.toLowerCase();
+      const key = g.actorId ?? 'username:' + g.actorUsername.toLowerCase();
       const at = g._max.occurredAt?.getTime() ?? 0;
       const seen = latest.get(key);
       if (!seen || at > seen.at)
-        latest.set(key, { username: g.actorUsername, name: g.actorName, at });
+        latest.set(key, { accountId: g.actorId, username: g.actorUsername, name: g.actorName, at });
     }
     return [...latest.values()]
-      .map(({ username, name }) => ({ username, name }))
+      .map(({ accountId, username, name }) => ({ accountId, username, name }))
       .sort((a, b) => a.username.localeCompare(b.username));
   }
 
@@ -256,6 +257,7 @@ export class ActivityLogService {
     if (filter.person)
       // Insensitive equality is an ILIKE, so the value is escaped to match only itself.
       and.push({ actorUsername: { equals: escapeLike(filter.person), mode: 'insensitive' } });
+    if (filter.account) and.push({ actorId: filter.account });
     if (filter.role) and.push({ actorRole: filter.role });
     if (filter.action) and.push({ action: filter.action });
     if (filter.record) {

@@ -375,3 +375,37 @@ test('the list filters by person, role, action, record, date and result', async 
     await db.$disconnect();
   }
 });
+
+test('an account’s entries stay together across a username change', async () => {
+  const { db, activity, accounts, auth, admin, since } = await setup();
+  try {
+    await auth.signIn('accounting', 'Accounting123!');
+    await accounts.changeUsername(admin, 'u-2', 'karen');
+    await auth.signIn('karen', 'Accounting123!');
+    await assert.rejects(auth.signIn('ghost', 'whatever'));
+    const fresh = async (filter: Parameters<ActivityLogService['list']>[1]) =>
+      (await activity.list(admin, filter)).entries
+        .filter((e) => new Date(e.occurredAt) >= since)
+        .map((e) => `${e.action} ${e.actorUsername}`);
+    assert.deepEqual(await fresh({ account: 'u-2' }), [
+      'auth.signed-in karen',
+      'auth.signed-in accounting',
+    ]);
+    // Old links name a username, and still find that username's entries.
+    assert.deepEqual(await fresh({ person: 'accounting' }), ['auth.signed-in accounting']);
+    const people = await activity.people(admin);
+    assert.deepEqual(
+      people.filter((p) => p.accountId === 'u-2'),
+      [{ accountId: 'u-2', username: 'karen', name: 'Demo Accountant' }],
+    );
+    assert.deepEqual(
+      people.find((p) => p.username === 'ghost'),
+      { accountId: null, username: 'ghost', name: '' },
+    );
+    // Visibility still applies: the Product Head never sees an Admin's entries.
+    const head = (await new AccountsRepository(db as unknown as PrismaService).findById('u-3'))!;
+    assert.equal((await activity.list(head, { account: 'u-1' })).total, 0);
+  } finally {
+    await db.$disconnect();
+  }
+});

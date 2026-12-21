@@ -220,6 +220,11 @@ test('the export lists each entry with its changes in Philippine time', async ()
   assert.equal(changeLine(logged.changes[0]), 'Promo price (A-1): ₱2,795.00 → ₱2,495.00');
   assert.equal(describeFilter({}), 'None');
   assert.equal(
+    describeFilter({ account: 'u-2' }, 'Karen Labor (karen)'),
+    'Person: Karen Labor (karen)',
+  );
+  assert.equal(describeFilter({ account: 'u-2' }), 'Person: u-2');
+  assert.equal(
     describeFilter({ role: 'product-head', action: 'price-book.deleted', from: '2026-11-01' }),
     'Role: Product Head; Action: Deleted price book; From: 2026-11-01',
   );
