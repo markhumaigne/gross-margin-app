@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { test } from '../../../shared/testing/harness';
 import { SIGN_IN_LIMIT, SignInLimiter, signInKey } from './sign-in-limiter';
 
@@ -78,6 +80,34 @@ test('unrelated usernames keep their own sign-in counts', () => {
   assert.equal(limiter.retryAfter('admin'), 900);
   assert.equal(limiter.retryAfter('nobody'), 0);
   assert.equal(limiter.retryAfter('productteam'), 0);
+});
+
+test('a clipped sign-in key does not keep the whole typed username in memory', () => {
+  v8.setFlagsFromString('--expose-gc');
+  const gc = vm.runInNewContext('gc') as () => void;
+  const { limiter } = limiterAt();
+  gc();
+  const before = process.memoryUsage().heapUsed;
+  // Five 10 MB usernames; only their first 100 characters may stay behind.
+  for (let i = 0; i < 5; i++) limiter.failed(i + 'x'.repeat(10_000_000));
+  gc();
+  const kept = process.memoryUsage().heapUsed - before;
+  assert.equal(limiter.size, 5);
+  assert.ok(kept < 10_000_000, `the limiter keeps ${Math.round(kept / 1e6)} MB`);
+});
+
+test('a retracted sign-in attempt does not count', () => {
+  const { limiter, fail } = limiterAt();
+  fail('admin', 4);
+  const retract = limiter.failed('admin');
+  assert.equal(limiter.retryAfter('admin'), 900);
+  retract();
+  assert.equal(limiter.retryAfter('admin'), 0);
+  fail('admin');
+  assert.equal(limiter.retryAfter('admin'), 900);
+  // Taking back the only attempt leaves nothing to remember.
+  limiter.failed('nobody')();
+  assert.equal(limiter.size, 1);
 });
 
 test('sign-in keys are clipped and the count list stays bounded', () => {

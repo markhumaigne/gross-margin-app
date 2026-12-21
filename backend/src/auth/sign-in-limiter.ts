@@ -12,11 +12,14 @@ export const SIGN_IN_LIMIT = {
 } as const;
 
 /** The username as sign-in matches it: trimmed and without regard to case. */
-export const signInKey = (username: string): string =>
-  username.trim().toLowerCase().slice(0, SIGN_IN_LIMIT.keyLength);
+export function signInKey(username: string): string {
+  const clipped = username.trim().toLowerCase().slice(0, SIGN_IN_LIMIT.keyLength);
+  // A copy: V8's slice can point into the whole typed string and keep it in memory.
+  return Buffer.from(clipped, 'utf16le').toString('utf16le');
+}
 
 interface Count {
-  /** When each counted failure happened (ms). */
+  /** When each counted failure happened (ms); kept during a cooldown, so one can be taken back. */
   failures: number[];
   /** When the cooldown ends (ms); 0 when there is none. */
   until: number;
@@ -56,23 +59,33 @@ export class SignInLimiter {
    * Counts one failed attempt. Sign-in calls it before checking the password and `succeeded`
    * afterwards when the password was right, so attempts sent in parallel cannot slip past the
    * limit. The failure that reaches the limit starts the cooldown; attempts during it are ignored.
+   * Returns a function that takes this attempt back, for when the password could not be checked
+   * (the account lookup failed); that also lifts a cooldown the attempt started.
    */
-  failed(username: string): void {
-    if (this.retryAfter(username) > 0) return;
+  failed(username: string): () => void {
+    if (this.retryAfter(username) > 0) return () => {};
     const key = signInKey(username);
     const now = this.now();
     const failures = (this.counts.get(key)?.failures ?? []).filter(
       (at) => now - at < SIGN_IN_LIMIT.windowMs,
     );
     failures.push(now);
-    const count: Count =
-      failures.length >= SIGN_IN_LIMIT.failures
-        ? { failures: [], until: now + SIGN_IN_LIMIT.cooldownMs }
-        : { failures, until: 0 };
+    const until = failures.length >= SIGN_IN_LIMIT.failures ? now + SIGN_IN_LIMIT.cooldownMs : 0;
     // Re-inserted, so the map stays ordered from least to most recently tried.
     this.counts.delete(key);
-    this.counts.set(key, count);
+    this.counts.set(key, { failures, until });
     this.trim(now);
+    return () => this.retract(key, now);
+  }
+
+  /** Takes back the failure counted at `at`, unless a success, an ended cooldown or trim cleared it. */
+  private retract(key: string, at: number): void {
+    const count = this.counts.get(key);
+    const index = count?.failures.indexOf(at) ?? -1;
+    if (!count || index < 0) return;
+    count.failures.splice(index, 1);
+    if (count.failures.length < SIGN_IN_LIMIT.failures) count.until = 0;
+    if (!count.until && count.failures.length === 0) this.counts.delete(key);
   }
 
   /** Forgets this username's failures and any cooldown. */

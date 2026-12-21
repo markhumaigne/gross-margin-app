@@ -344,6 +344,28 @@ test('an inactive account with the right password is not counted toward the cool
     }
   }));
 
+test('a sign-in whose account lookup fails does not count toward the cooldown', () =>
+  withApp(async (app) => {
+    fakeClock(app);
+    app.get(AccountsRepository).findForSignIn = async () => {
+      throw new Error('database unavailable');
+    };
+    for (let i = 0; i < 5; i++) await login(app, 'admin', 'Admin123!').expect(500);
+    knowAccount(app, admin);
+    await login(app, 'admin', 'Admin123!').expect(200);
+  }));
+
+test('an oversized sign-in request is refused before it is counted', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    await login(app, 'a'.repeat(20_000), 'wrong').expect(413);
+    await login(app, 'admin', 'x'.repeat(20_000)).expect(413);
+    assert.equal(app.get(SignInLimiter).size, 0);
+    // An ordinary sign-in still fits.
+    await login(app, 'admin', 'Admin123!').expect(200);
+  }));
+
 test('refused sign-ins are logged without passwords or tokens', () =>
   withApp(async (app) => {
     knowAccount(app, admin);

@@ -54,10 +54,13 @@ export class AuthService {
       throw refusal;
     }
     // Counted before the password is checked, so attempts sent at once cannot slip past the limit;
-    // a right password clears the count below.
-    this.limiter.failed(username);
-    const found = await this.accounts.findForSignIn(username);
-    const matches = await bcrypt.compare(password, found?.passwordHash ?? DUMMY_HASH);
+    // a right password clears the count below. When the password could not be checked (the
+    // database did not answer), the attempt is taken back.
+    const retract = this.limiter.failed(username);
+    const { found, matches } = await this.check(username, password).catch((error: unknown) => {
+      retract();
+      throw error;
+    });
     if (!found || !matches) {
       const wait = this.limiter.retryAfter(username);
       const refusal =
@@ -86,6 +89,13 @@ export class AuthService {
       summary: `Signed in as ${account.username}`,
     });
     return { token: this.tokens.sign(account.id), user: account };
+  }
+
+  /** The account the username names, if any, and whether the password is its own. */
+  private async check(username: string, password: string) {
+    const found = await this.accounts.findForSignIn(username);
+    const matches = await bcrypt.compare(password, found?.passwordHash ?? DUMMY_HASH);
+    return { found, matches };
   }
 
   /** The username that was tried, for an attempt that matches no account. */
