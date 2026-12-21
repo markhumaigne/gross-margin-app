@@ -242,6 +242,16 @@ export function describeAccountChanges(
         ...describeAccess(null, user.access, user.username),
       ];
     return [
+      ...(previous.username === user.username
+        ? []
+        : [
+            {
+              field: 'Username',
+              item: previous.username,
+              before: previous.username,
+              after: user.username,
+            },
+          ]),
       ...compare(ACCOUNT_FIELDS, previous, user, user.username),
       ...describeAccess(previous.access, user.access, user.username),
     ];

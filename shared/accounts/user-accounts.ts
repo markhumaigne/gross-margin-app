@@ -52,6 +52,8 @@ const USE_PRODUCT_HEAD_TRANSFER = 'Use "Transfer Product Head" to assign the Pro
 const LAST_ADMIN = 'At least one active Admin account is required.';
 const OWN_ADMIN = 'You cannot remove your own Admin role.';
 const RESIGNED = 'Resigned accounts cannot be changed.';
+export const ALREADY_USERNAME = 'That is already the username.';
+export const OWN_PASSWORD_ADMINS_ONLY = 'Only an Admin can change their own password here.';
 const MAX_NAME = 100;
 const MIN_PASSWORD = 8;
 
@@ -337,6 +339,32 @@ export function renameUser(
   const problem = checkName(name);
   if (problem) return fail(problem);
   return ok(replace(users, targetId, { displayName: name.trim() }));
+}
+
+/**
+ * A new username for an account the actor manages: the rule for new usernames, unique ignoring
+ * capitals. A change of capitals only is allowed.
+ */
+export function changeUsername(
+  users: readonly UserAccount[],
+  actor: AccountActor,
+  targetId: string,
+  username: string,
+): Result<UserAccount[]> {
+  const found = changeable(users, actor, targetId);
+  if (!found.ok) return found;
+  const wanted = username.trim();
+  const problem = checkUsername(wanted);
+  if (problem) return fail(problem);
+  if (wanted === found.value.username) return fail(ALREADY_USERNAME);
+  if (users.some((u) => u.id !== targetId && sameUsername(u.username, wanted)))
+    return fail(`Username "${wanted}" is already taken.`);
+  return ok(replace(users, targetId, { username: wanted }));
+}
+
+/** Only an Admin changes their own password on Accounts; everyone else's is set for them. */
+export function canChangeOwnPassword(actor: Pick<UserAccount, 'role'>): boolean {
+  return actor.role === 'admin';
 }
 
 /** Checks a password reset; the list itself doesn't change (the API stores the new hash). */

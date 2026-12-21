@@ -26,6 +26,8 @@ export const ACTIVITY_ACTIONS = {
   'account.resigned': { label: 'Marked account Resigned', group: 'Accounts' },
   'account.renamed': { label: 'Changed name', group: 'Accounts' },
   'account.password-reset': { label: 'Reset password', group: 'Accounts' },
+  'account.username-changed': { label: 'Changed username', group: 'Accounts' },
+  'account.password-changed': { label: 'Changed own password', group: 'Accounts' },
   'account.access-changed': { label: 'Changed price book access', group: 'Accounts' },
   'account.product-head-transferred': {
     label: 'Transferred Product Head role',

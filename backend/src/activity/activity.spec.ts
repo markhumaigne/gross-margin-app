@@ -10,7 +10,7 @@ import {
 } from './describe';
 import { activityWorkbook, changeLine, describeFilter } from './activity-export';
 import { MAX_CHANGES } from './activity-log.service';
-import type { ActivityEntry } from '../../../shared/activity/activity';
+import { actionLabel, type ActivityEntry } from '../../../shared/activity/activity';
 import type { PriceBook } from '../../../shared/price-books/price-books';
 import type { PriceBookEntry } from '../../../shared/price-books/pricing';
 import { SEED_USERS } from '../../../shared/accounts/seed';
@@ -188,6 +188,16 @@ test('account changes record name, role and status as they were and are', () => 
     { field: 'Role', item: 'cashier', before: null, after: 'Admin' },
     { field: 'Status', item: 'cashier', before: null, after: 'Active' },
   ]);
+});
+
+test('a username change is recorded under the old username, with both values', () => {
+  const before = SEED_USERS.map(({ password: _p, ...u }) => u);
+  const after = before.map((u) => (u.id === 'u-2' ? { ...u, username: 'karen' } : u));
+  assert.deepEqual(describeAccountChanges(before, after), [
+    { field: 'Username', item: 'accounting', before: 'accounting', after: 'karen' },
+  ]);
+  assert.equal(actionLabel('account.username-changed'), 'Changed username');
+  assert.equal(actionLabel('account.password-changed'), 'Changed own password');
 });
 
 test('the export lists each entry with its changes in Philippine time', async () => {
