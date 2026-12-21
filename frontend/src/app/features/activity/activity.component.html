@@ -43,8 +43,8 @@
         >Person
         <select formControlName="person">
           <option value="">Everyone</option>
-          @for (person of people(); track person.username) {
-            <option [value]="person.username">
+          @for (person of people(); track personKey(person)) {
+            <option [value]="personKey(person)">
               {{ person.name ? person.name + ' (' + person.username + ')' : person.username }}
             </option>
           }

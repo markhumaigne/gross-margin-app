@@ -57,14 +57,22 @@ export class ActivityController {
     const filter = parseFilter(query);
     const now = new Date();
     const entries = await this.activity.entriesForExport(viewer, filter);
-    const buffer = await activityWorkbook(entries, filter, viewer.displayName, now);
+    const person = filter.account
+      ? (await this.activity.people(viewer)).find((p) => p.accountId === filter.account)
+      : undefined;
+    const accountLabel = person ? `${person.name} (${person.username})` : undefined;
+    const buffer = await activityWorkbook(entries, filter, viewer.displayName, now, accountLabel);
     const fileName = `Activity_Log_${manilaFileStamp(now)}.xlsx`;
     await this.activity.record({
       actor: actorOf(viewer),
       action: 'activity.exported',
       targets: [fileName],
       summary: `${fileName} · ${entries.length} entries`,
-      details: { fileName, rows: entries.length, filters: describeFilter(filter) },
+      details: {
+        fileName,
+        rows: entries.length,
+        filters: describeFilter(filter, accountLabel),
+      },
     });
     response.setHeader(
       'Content-Type',

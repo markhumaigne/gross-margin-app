@@ -94,7 +94,28 @@
                 >
                   Name
                 </button>
-                @if (user.id !== currentUserId()) {
+                <button
+                  mat-button
+                  type="button"
+                  [attr.aria-label]="'Edit username of ' + user.username"
+                  [disabled]="busy()"
+                  (click)="openUsername(user)"
+                >
+                  Username
+                </button>
+                @if (user.id === currentUserId()) {
+                  @if (canChangeOwnPassword()) {
+                    <button
+                      mat-button
+                      type="button"
+                      aria-label="Change your password"
+                      [disabled]="busy()"
+                      (click)="openOwnPassword(user)"
+                    >
+                      Password
+                    </button>
+                  }
+                } @else {
                   <button
                     mat-button
                     type="button"
@@ -130,7 +151,7 @@
               <a
                 mat-button
                 routerLink="/activity"
-                [queryParams]="{ person: user.username }"
+                [queryParams]="{ account: user.id }"
                 [attr.aria-label]="'Activity of ' + user.username"
                 >Activity</a
               >
@@ -168,6 +189,12 @@
             @case ('name') {
               Edit name
             }
+            @case ('username') {
+              Edit username
+            }
+            @case ('own-password') {
+              Change your password
+            }
             @default {
               Reset password
             }
@@ -203,6 +230,46 @@
               autocomplete="off"
               placeholder="The person who uses this account"
           /></label>
+        }
+        @case ('username') {
+          <label
+            >New username
+            <input
+              [formControl]="dialogUsername"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+            />
+            <small class="role-hint"
+              >3–32 letters, numbers, dots, dashes or underscores. {{ open.user.displayName }} stays
+              signed in and uses the new username next time.</small
+            ></label
+          >
+        }
+        @case ('own-password') {
+          <label
+            >Current password
+            <input
+              [formControl]="dialogCurrentPassword"
+              type="password"
+              autocomplete="current-password"
+          /></label>
+          <label
+            >New password
+            <input [formControl]="dialogPassword" type="password" autocomplete="new-password"
+          /></label>
+          <label
+            >New password again
+            <input
+              [formControl]="dialogNewPasswordAgain"
+              type="password"
+              autocomplete="new-password"
+            />
+            <small class="role-hint"
+              >At least 8 characters. You stay signed in here; your other sessions are signed
+              out.</small
+            ></label
+          >
         }
         @default {
           <label

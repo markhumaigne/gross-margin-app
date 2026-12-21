@@ -4,7 +4,9 @@ import {
   accountStatus,
   addUser,
   assignableRoles,
+  canChangeOwnPassword,
   changeRole,
+  changeUsername,
   checkPasswordReset,
   NewUserDraft,
   renameUser,
@@ -282,6 +284,58 @@ test('resigning is permanent and removes access; history stays', () => {
     'Only Product Manager and Product Assistant accounts can be marked Resigned.',
   );
   assert.equal(expectOk(resignUser(USERS, ADMIN, 'u-5', NOW)).length, USERS.length);
+});
+
+test('usernames are changed by whoever manages the account', () => {
+  assert.equal(
+    find(expectOk(changeUsername(USERS, ADMIN, 'u-2', '  karen ')), 'u-2').username,
+    'karen',
+  );
+  assert.equal(
+    find(expectOk(changeUsername(USERS, ADMIN, 'u-1', 'mark0101')), 'u-1').username,
+    'mark0101',
+  );
+  assert.equal(
+    find(expectOk(changeUsername(USERS, HEAD, 'u-4', 'maria')), 'u-4').username,
+    'maria',
+  );
+  assert.equal(expectFail(changeUsername(USERS, HEAD, 'u-1', 'boss')), 'Account not found.');
+  assert.equal(
+    expectFail(changeUsername(USERS, { id: 'u-4', role: 'product-manager' }, 'u-5', 'x1x')),
+    'Account not found.',
+  );
+  assert.equal(
+    expectFail(changeUsername(USERS, ADMIN, 'u-4', 'Accounting')),
+    'Username "Accounting" is already taken.',
+  );
+  assert.equal(
+    find(expectOk(changeUsername(USERS, ADMIN, 'u-2', 'Accounting')), 'u-2').username,
+    'Accounting',
+  );
+  assert.equal(
+    expectFail(changeUsername(USERS, ADMIN, 'u-2', 'accounting')),
+    'That is already the username.',
+  );
+  assert.equal(
+    expectFail(changeUsername(USERS, ADMIN, 'u-2', 'a b')),
+    'Username must be 3–32 letters, numbers, dots, dashes or underscores.',
+  );
+  const resigned = expectOk(resignUser(USERS, ADMIN, 'u-4', NOW));
+  assert.equal(
+    expectFail(changeUsername(resigned, ADMIN, 'u-4', 'maria')),
+    'Resigned accounts cannot be changed.',
+  );
+});
+
+test('only an Admin may change their own password here', () => {
+  assert.equal(canChangeOwnPassword({ role: 'admin' }), true);
+  for (const role of [
+    'accounting-head',
+    'product-head',
+    'product-manager',
+    'product-assistant',
+  ] as const)
+    assert.equal(canChangeOwnPassword({ role }), false);
 });
 
 test('names, passwords and access are changed by whoever manages the account', () => {

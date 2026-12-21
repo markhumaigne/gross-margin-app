@@ -17,6 +17,7 @@ import { isProductStaff, Role, ROLE_LABELS } from '../../../../../shared/account
 import {
   accountStatus,
   assignableRoles,
+  canChangeOwnPassword,
   UserAccount,
 } from '../../../../../shared/accounts/user-accounts';
 import { AccessPickerComponent } from './access-picker.component';
@@ -24,7 +25,9 @@ import { AccessPickerComponent } from './access-picker.component';
 type Dialog =
   | { kind: 'access'; user: UserAccount }
   | { kind: 'name'; user: UserAccount }
-  | { kind: 'password'; user: UserAccount };
+  | { kind: 'username'; user: UserAccount }
+  | { kind: 'password'; user: UserAccount }
+  | { kind: 'own-password'; user: UserAccount };
 
 /** Every account the signed-in role manages, with what can be done to each. */
 @Component({
@@ -49,6 +52,11 @@ export class AccountsComponent {
   readonly books = this.workspace.books;
   readonly currentUserId = computed(() => this.auth.currentUser()?.id ?? null);
   readonly myRole = computed<Role | null>(() => this.auth.role());
+  /** An Admin changes their own password here; everyone else's is set for them. */
+  readonly canChangeOwnPassword = computed(() => {
+    const me = this.auth.currentUser();
+    return !!me && canChangeOwnPassword(me);
+  });
   readonly roleLabels = ROLE_LABELS;
   readonly isStaff = isProductStaff;
   readonly roleOptions = computed(() => {
@@ -71,6 +79,9 @@ export class AccountsComponent {
   readonly dialogForm = new FormGroup({});
   readonly dialogName = new FormControl('', { nonNullable: true });
   readonly dialogPassword = new FormControl('', { nonNullable: true });
+  readonly dialogUsername = new FormControl('', { nonNullable: true });
+  readonly dialogCurrentPassword = new FormControl('', { nonNullable: true });
+  readonly dialogNewPasswordAgain = new FormControl('', { nonNullable: true });
 
   constructor() {
     void this.accounts.load().then((result) => {
@@ -140,10 +151,25 @@ export class AccountsComponent {
     this.dialog.set({ kind: 'name', user });
   }
 
+  openUsername(user: UserAccount) {
+    this.error.set('');
+    this.dialogUsername.setValue(user.username);
+    this.dialog.set({ kind: 'username', user });
+  }
+
   openPassword(user: UserAccount) {
     this.error.set('');
     this.dialogPassword.setValue('');
     this.dialog.set({ kind: 'password', user });
+  }
+
+  /** The signed-in Admin's own password: the current one, then the new one twice. */
+  openOwnPassword(user: UserAccount) {
+    this.error.set('');
+    this.dialogCurrentPassword.setValue('');
+    this.dialogPassword.setValue('');
+    this.dialogNewPasswordAgain.setValue('');
+    this.dialog.set({ kind: 'own-password', user });
   }
 
   @HostListener('document:keydown.escape')
@@ -155,10 +181,24 @@ export class AccountsComponent {
     const dialog = this.dialog();
     if (!dialog) return;
     const { user } = dialog;
+    if (
+      dialog.kind === 'own-password' &&
+      this.dialogPassword.value !== this.dialogNewPasswordAgain.value
+    ) {
+      this.showError('The new passwords do not match.');
+      return;
+    }
     const result = await this.run(() => {
       if (dialog.kind === 'access')
         return this.accounts.setAccess(user.id, this.dialogAccess(), this.dialogExpected);
       if (dialog.kind === 'name') return this.accounts.rename(user.id, this.dialogName.value);
+      if (dialog.kind === 'username')
+        return this.accounts.changeUsername(user.id, this.dialogUsername.value);
+      if (dialog.kind === 'own-password')
+        return this.accounts.changeOwnPassword(
+          this.dialogCurrentPassword.value,
+          this.dialogPassword.value,
+        );
       return this.accounts.resetPassword(user.id, this.dialogPassword.value);
     });
     if (!result?.ok) return;
@@ -169,7 +209,11 @@ export class AccountsComponent {
         ? `Access for ${user.displayName}: ${describeAccess(updated?.access ?? null)}.`
         : dialog.kind === 'name'
           ? `${user.username} is now named ${updated?.displayName ?? this.dialogName.value.trim()}.`
-          : `Password reset for ${user.displayName}. They must sign in again with the new password.`,
+          : dialog.kind === 'username'
+            ? `${user.displayName} now signs in as ${updated?.username ?? this.dialogUsername.value.trim()}.`
+            : dialog.kind === 'own-password'
+              ? 'Your password is changed. Other sessions are signed out.'
+              : `Password reset for ${user.displayName}. They must sign in again with the new password.`,
     );
   }
 

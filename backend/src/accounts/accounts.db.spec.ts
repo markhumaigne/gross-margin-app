@@ -104,3 +104,88 @@ test('simultaneous adds both persist with distinct ids', async () => {
     await db.$disconnect();
   }
 });
+
+const authService = (db: unknown) => {
+  const prisma = db as PrismaService;
+  return new AuthService(
+    new AccountsRepository(prisma),
+    new TokenService(),
+    new ActivityLogService(prisma),
+    new SignInLimiter(),
+  );
+};
+
+test('a changed username signs in, the old one does not, and the session survives', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const admin = (await repository.findById('u-1'))!;
+    const users = await accounts.changeUsername(admin, 'u-2', 'karen');
+    assert.equal(users.find((u) => u.id === 'u-2')?.username, 'karen');
+    const auth = authService(db);
+    assert.equal((await auth.signIn('karen', 'Accounting123!')).user.id, 'u-2');
+    await assert.rejects(
+      auth.signIn('accounting', 'Accounting123!'),
+      (e: { status?: number; message?: string }) =>
+        e.status === 401 && e.message === 'Invalid username or password.',
+    );
+    assert.equal((await repository.findForSession('u-2'))?.account.username, 'karen');
+    const entry = await db.activityLog.findFirstOrThrow({
+      where: { action: 'account.username-changed' },
+      orderBy: { id: 'desc' },
+    });
+    assert.equal(entry.result, 'succeeded');
+    assert.deepEqual(entry.targets, ['accounting', 'karen']);
+    assert.equal(
+      entry.summary,
+      'Account accounting (Demo Accountant): username accounting → karen',
+    );
+    assert.deepEqual(entry.changes, [
+      { field: 'Username', item: 'accounting', before: 'accounting', after: 'karen' },
+    ]);
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('two accounts changed to the same username at once: one is refused', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const admin = (await repository.findById('u-1'))!;
+    const results = await Promise.allSettled([
+      accounts.changeUsername(admin, 'u-4', 'maria'),
+      accounts.changeUsername(admin, 'u-5', 'maria'),
+    ]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    const refused = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    assert.equal((refused.reason as Error).message, 'Username "maria" is already taken.');
+    const named = await db.user.count({ where: { username: 'maria' } });
+    assert.equal(named, 1);
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('the Product Head changes their team’s usernames only', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const head = (await repository.findById('u-3'))!;
+    const team = await accounts.changeUsername(head, 'u-4', 'maria');
+    assert.equal(team.find((u) => u.id === 'u-4')?.username, 'maria');
+    await assert.rejects(
+      accounts.changeUsername(head, 'u-1', 'boss'),
+      (e: { status?: number; message?: string }) =>
+        e.status === 404 && e.message === 'Account not found.',
+    );
+    assert.equal((await repository.findById('u-1'))?.username, 'admin');
+    const refused = await db.activityLog.findFirstOrThrow({
+      where: { action: 'account.username-changed', result: 'refused' },
+      orderBy: { id: 'desc' },
+    });
+    assert.equal(refused.reason, 'Account not found.');
+  } finally {
+    await db.$disconnect();
+  }
+});

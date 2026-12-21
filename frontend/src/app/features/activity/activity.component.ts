@@ -44,6 +44,14 @@ const SCOPE_NOTES = {
   own: 'You see your own activity.',
 } as const;
 
+/**
+ * The Person select's value for someone: their account, or, for entries with no account, the
+ * username. Account ids and usernames can look alike (`u-1` is a valid username), hence the prefix.
+ */
+export function personKey(person: Pick<ActivityPerson, 'accountId' | 'username'>): string {
+  return person.accountId ? `account:${person.accountId}` : `person:${person.username}`;
+}
+
 const blankFilter = () => ({
   person: '',
   role: '' as Role | '',
@@ -119,29 +127,40 @@ export class ActivityComponent {
   /** The filter of the list on screen; the export uses the same one. */
   private applied: ActivityFilter = {};
 
+  readonly personKey = personKey;
+
   constructor() {
-    // "Activity" on Accounts opens this page for one person: /activity?person=<username>.
-    const person = inject(ActivatedRoute).snapshot.queryParamMap.get('person')?.trim() ?? '';
-    if (person) {
-      this.filterForm.patchValue({ person });
-      this.applied = { person };
+    // "Activity" on Accounts opens this page for one account: /activity?account=<id>. Older links
+    // name a username, /activity?person=<username>, and find what was done under it.
+    const query = inject(ActivatedRoute).snapshot.queryParamMap;
+    const account = query.get('account')?.trim() ?? '';
+    const person = account ? '' : (query.get('person')?.trim() ?? '');
+    const wanted: ActivityPerson | null = account
+      ? { accountId: account, username: account, name: '' }
+      : person
+        ? { accountId: null, username: person, name: '' }
+        : null;
+    if (wanted) {
+      this.filterForm.patchValue({ person: personKey(wanted) });
+      this.applied = account ? { account } : { person };
     }
     void this.load(1);
     void this.log.people().then((result) => {
       if (!result.ok) return;
       // Someone with no entries yet is still a valid filter; keep them selectable.
-      const known = result.value.some((p) => p.username.toLowerCase() === person.toLowerCase());
-      this.people.set(
-        person && !known ? [...result.value, { username: person, name: '' }] : result.value,
-      );
+      const key = wanted ? personKey(wanted).toLowerCase() : '';
+      const known = result.value.some((p) => personKey(p).toLowerCase() === key);
+      this.people.set(wanted && !known ? [...result.value, wanted] : result.value);
     });
   }
 
   applyFilters() {
-    const raw = this.filterForm.getRawValue();
+    const { person, ...rest } = this.filterForm.getRawValue();
     const filter: ActivityFilter = {};
-    for (const [key, value] of Object.entries(raw))
+    for (const [key, value] of Object.entries(rest))
       if (value) (filter as Record<string, string>)[key] = value;
+    if (person.startsWith('account:')) filter.account = person.slice('account:'.length);
+    else if (person.startsWith('person:')) filter.person = person.slice('person:'.length);
     this.applied = filter;
     void this.load(1);
   }

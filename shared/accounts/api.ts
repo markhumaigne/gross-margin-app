@@ -35,6 +35,22 @@ export interface ResetPasswordRequest {
   password: string;
 }
 
+export interface ChangeUsernameRequest {
+  username: string;
+}
+
+/** An Admin changing their own password: the current one first. */
+export interface ChangeOwnPasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** A token issued after the change, so the tab that made it stays signed in. */
+export interface ChangeOwnPasswordResponse {
+  token: string;
+  accounts: UserAccount[];
+}
+
 export interface SetAccessRequest extends PriceAccess {
   /** The access the editor started from; a different stored access refuses the save (409). */
   expected?: PriceAccess;

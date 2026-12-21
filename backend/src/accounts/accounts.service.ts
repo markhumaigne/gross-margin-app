@@ -14,13 +14,14 @@ import {
   normalizeAccess,
   PriceAccess,
 } from '../../../shared/price-books/price-access';
-import type { Result } from '../../../shared/common/result';
+import { ok, type Result } from '../../../shared/common/result';
 import { AssignableRole, Role, ROLE_LABELS } from '../../../shared/accounts/roles';
 import {
   ACCOUNT_NOT_FOUND,
   addUser,
   canManageAccount,
   changeRole,
+  changeUsername,
   checkPasswordReset,
   NewUserDraft,
   renameUser,
@@ -147,6 +148,25 @@ export class AccountsService {
     );
   }
 
+  /**
+   * A new username for the account. Under the users lock, so two changes to one username run one
+   * after the other and the rule refuses the second. Sessions carry the account id: nobody is
+   * signed out.
+   */
+  changeUsername(actor: UserAccount, targetId: string, username: string): Promise<UserAccount[]> {
+    const wanted = username.trim();
+    return this.mutate(
+      actor,
+      {
+        action: 'account.username-changed',
+        targets: (users) => [this.usernameOf(actor, users, targetId), wanted],
+        summary: (users) =>
+          `${this.labelOf(actor, users, targetId)}: username ${this.usernameOf(actor, users, targetId)} → ${wanted}`,
+      },
+      (users) => changeUsername(users, actor, targetId, username),
+    );
+  }
+
   async resetPassword(
     actor: UserAccount,
     targetId: string,
@@ -171,6 +191,28 @@ export class AccountsService {
             before: null,
             after: 'Reset',
           },
+        ],
+      },
+    );
+  }
+
+  /**
+   * Stores an Admin's own new password, already checked by OwnPasswordService. Like a reset, it
+   * signs out the account's other sessions.
+   */
+  changeOwnPassword(actor: UserAccount, hash: string): Promise<UserAccount[]> {
+    return this.mutate(
+      actor,
+      {
+        action: 'account.password-changed',
+        targets: () => [actor.username],
+        summary: () => 'Own password',
+      },
+      (users) => ok([...users]),
+      {
+        passwordReset: { id: actor.id, hash },
+        extraChanges: () => [
+          { field: 'Password', item: actor.username, before: null, after: 'Changed' },
         ],
       },
     );
