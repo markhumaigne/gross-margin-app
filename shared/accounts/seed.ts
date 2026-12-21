@@ -6,8 +6,9 @@ export interface SeedUser extends UserAccount {
 }
 
 /**
- * The seeded starter accounts. Their passwords are public development passwords (see README);
- * reset them (Accounts → Password) before any real use.
+ * The demo accounts, for development (`npm run db:seed:demo`) and the tests. Their passwords are
+ * public (README, "Demo accounts for development and tests"): a real installation starts with the
+ * one Admin that `npm run db:setup` creates instead.
  */
 export const SEED_USERS: readonly SeedUser[] = [
   {

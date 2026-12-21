@@ -1,9 +1,11 @@
+import { PassThrough } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import type { UserAccount } from '../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import { ActivityDraft, ActivityLogService } from '../src/activity/activity-log.service';
 import { TokenService } from '../src/auth/token.service';
+import type { SetupIo } from '../src/setup';
 import { Sale, PaymentPart } from '../../shared/calculator/models';
 export function sale(values: Partial<Sale> = {}): Sale {
   return {
@@ -101,4 +103,20 @@ export function captureActivity(app: INestApplication): ActivityDraft[] {
     recorded.push(...(Array.isArray(drafts) ? drafts : [drafts]));
   };
   return recorded;
+}
+
+/**
+ * Streams for the setup command that keep everything it writes (output and errors together). No
+ * terminal unless asked; a terminal input takes keys like a person typing ("\r" is Enter).
+ */
+export function captureIo(terminal: { input?: boolean; output?: boolean } = {}) {
+  const input = Object.assign(new PassThrough(), { isTTY: terminal.input ?? false });
+  const output = Object.assign(new PassThrough(), { isTTY: terminal.output ?? false });
+  const errors = new PassThrough();
+  let written = '';
+  const keep = (chunk: Buffer) => (written += chunk.toString());
+  output.on('data', keep);
+  errors.on('data', keep);
+  const io: SetupIo = { input, output, errors };
+  return { io, input, written: () => written };
 }
