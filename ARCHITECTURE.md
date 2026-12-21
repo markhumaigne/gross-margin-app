@@ -13,7 +13,7 @@ The code is organised by feature, and each feature has a folder with the same na
 | Feature | What it covers | Shared rules | API | Screens | Browser tests |
 | --- | --- | --- | --- | --- | --- |
 | Price books | Price books and their entries, Price IDs, Support, access by type and Price ID, ZenPOS import | `shared/price-books/` | `backend/src/price-books/` | `frontend/src/app/features/price-books/` | `e2e/price-books/` |
-| Accounts | Roles and permissions, user accounts, the Accounting Head and Product Head, sign-in | `shared/accounts/` | `backend/src/accounts/`, `backend/src/auth/` | `frontend/src/app/features/accounts/` | `e2e/accounts/` |
+| Accounts | Roles and permissions, user accounts, the Accounting Head and Product Head, sign-in, first-time setup (`db:setup`) | `shared/accounts/` | `backend/src/accounts/`, `backend/src/auth/` | `frontend/src/app/features/accounts/` | `e2e/accounts/` |
 | Activity log | What is logged, who sees which entries, filters, export, retention | `shared/activity/` | `backend/src/activity/` | `frontend/src/app/features/activity/` | `e2e/activity/` |
 | Calculator | Sales Report upload, bank rates and configuration, gross margin, the Excel download | `shared/calculator/` | `backend/src/calculator/` | `frontend/src/app/features/calculator/` | `e2e/calculator/` |
 
@@ -24,8 +24,8 @@ Every feature also uses:
 | `shared/common/` | Money, dates and the `Result` type |
 | `shared/testing/` | The test harness and the loader that finds checks |
 | `backend/src/auth/` | Sign-in, tokens, the auth guard and permissions |
-| `backend/src/database/` | Prisma client, row mappers, advisory locks, first-run seeding |
-| `backend/src/` (top level) | `main.ts`, `create-app.ts`, `app.module.ts`, `env.ts`, the health check |
+| `backend/src/database/` | Prisma client, row mappers, advisory locks, the demo seed for development and tests |
+| `backend/src/` (top level) | `main.ts`, `create-app.ts`, `app.module.ts`, `env.ts`, the health check, and `setup.ts`, the first-time setup command |
 | `frontend/src/app/core/` | The shell, the sign-in and access-denied pages, auth service, guards, interceptor, API and download helpers |
 | `backend/test/`, `frontend/test/` | Test runners and helpers |
 
