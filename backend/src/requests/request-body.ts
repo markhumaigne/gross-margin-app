@@ -32,8 +32,9 @@ export const WorkbookUpload = (field: string) =>
   SetMetadata(BODY_KEY, { workbook: field } as BodyRule);
 
 /**
- * The only place request bodies are read. Interceptors run after the sign-in guard, so a request
- * without a valid session or the route's permission is refused before any of its body is read.
+ * The only place request bodies are read, apart from the public sign-in's (10 KB, create-app.ts).
+ * Interceptors run after the sign-in guard, so a request without a valid session or the route's
+ * permission is refused before any of its body is read.
  * Each route reads up to the limit of its kind of operation; over it, the answer is 413 with a
  * message that says what to do.
  */

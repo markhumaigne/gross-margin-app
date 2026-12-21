@@ -108,6 +108,19 @@ export function entryFromRow(row: ActivityRow): ActivityEntry {
   };
 }
 
+/**
+ * Inserts entries with `db`. Pass the transaction of the change they describe, so that the change
+ * is not saved when its entry cannot be. Outside the API (setup), call this directly.
+ */
+export async function recordActivity(
+  db: Db,
+  drafts: ActivityDraft | ActivityDraft[],
+): Promise<void> {
+  const list = Array.isArray(drafts) ? drafts : [drafts];
+  if (list.length === 0) return;
+  await db.activityLog.createMany({ data: list.map(toRow) });
+}
+
 /** The readable message of a refusal (an HTTP 4xx), or null for anything else. */
 export function refusalMessage(error: unknown): string | null {
   if (!(error instanceof HttpException) || error.getStatus() >= 500) return null;
@@ -126,10 +139,8 @@ export class ActivityLogService {
    * Inserts entries. Pass the transaction of the change they describe, so that the change is not
    * saved when its entry cannot be.
    */
-  async record(drafts: ActivityDraft | ActivityDraft[], db: Db = this.prisma): Promise<void> {
-    const list = Array.isArray(drafts) ? drafts : [drafts];
-    if (list.length === 0) return;
-    await db.activityLog.createMany({ data: list.map(toRow) });
+  record(drafts: ActivityDraft | ActivityDraft[], db: Db = this.prisma): Promise<void> {
+    return recordActivity(db, drafts);
   }
 
   /**

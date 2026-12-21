@@ -8,7 +8,10 @@ const MB = 1024 * KB;
  * knows the operation, is the one that refuses, with a message that says what to do.
  */
 export interface RequestLimits {
-  /** Any JSON request without a larger allowance: sign-in, accounts, price book switches. */
+  /**
+   * Any JSON request without a larger allowance: accounts, price book switches. Sign-in has its
+   * own 10 KB parser, in create-app.ts.
+   */
   json: number;
   /** Creating, saving or importing a price book (at most 20,000 products). */
   priceBook: number;

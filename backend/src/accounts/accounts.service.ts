@@ -252,9 +252,12 @@ export class AccountsService {
             ...(previous ? [this.usernameOf(actor, users, previous.id)] : []),
           ];
         },
+        // A new installation starts with no holder (setup creates only an Admin).
         summary: (users) =>
-          `${this.labelOf(actor, users, newHolderId)} becomes ${ROLE_LABELS[head]}; the previous ` +
-          `holder becomes ${ROLE_LABELS[previousHolderRole] ?? previousHolderRole}`,
+          `${this.labelOf(actor, users, newHolderId)} becomes ${ROLE_LABELS[head]}` +
+          (users.some((u) => u.role === head)
+            ? `; the previous holder becomes ${ROLE_LABELS[previousHolderRole] ?? previousHolderRole}`
+            : ''),
       },
       (users) => rule(users, actor, newHolderId, previousHolderRole),
     );

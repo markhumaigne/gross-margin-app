@@ -9,6 +9,7 @@ import { AccountsService } from './accounts/accounts.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthService } from './auth/auth.service';
+import { SignInLimiter } from './auth/sign-in-limiter';
 import { TokenService } from './auth/token.service';
 import { PricingController } from './price-books/pricing.controller';
 import { PricingRepository } from './price-books/pricing.repository';
@@ -43,6 +44,7 @@ import { REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
     PricingRepository,
     PricingService,
     AuthService,
+    SignInLimiter,
     ActivityLogService,
     ActivityCleanupService,
     { provide: APP_GUARD, useClass: AuthGuard },

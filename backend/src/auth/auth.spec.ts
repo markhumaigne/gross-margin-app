@@ -8,6 +8,7 @@ import { authorize, captureActivity } from '../../test/helpers';
 import { createApplication } from '../create-app';
 import { AccountsRepository } from '../accounts/accounts.repository';
 import { TokenService } from './token.service';
+import { SignInLimiter } from './sign-in-limiter';
 import { ActivityLogService } from '../activity/activity-log.service';
 import { SIGN_IN_MESSAGES, UserAccount } from '../../../shared/accounts/user-accounts';
 
@@ -42,15 +43,32 @@ async function withApp(run: (app: Awaited<ReturnType<typeof createApplication>>)
   }
 }
 
-/** Sign-in lookup patched to one account whose password is `Admin123!` (cheap hash for speed). */
+/** Sign-in lookup patched to these accounts, each with the password `Admin123!` (cheap hash for speed). */
 function knowAccount(
   app: { get: (t: typeof AccountsRepository) => AccountsRepository },
-  account: UserAccount,
+  ...accounts: UserAccount[]
 ) {
   const passwordHash = bcrypt.hashSync('Admin123!', 4);
-  app.get(AccountsRepository).findForSignIn = async (username) =>
-    username.trim().toLowerCase() === account.username ? { account, passwordHash } : null;
+  app.get(AccountsRepository).findForSignIn = async (username) => {
+    const account = accounts.find((a) => a.username === username.trim().toLowerCase());
+    return account ? { account, passwordHash } : null;
+  };
 }
+
+/** The sign-in limiter's clock, starting at 0; move it with `clock.at += ms`. */
+function fakeClock(app: { get: (t: typeof SignInLimiter) => SignInLimiter }) {
+  const clock = { at: 0 };
+  app.get(SignInLimiter).now = () => clock.at;
+  return clock;
+}
+
+const login = (
+  app: Awaited<ReturnType<typeof createApplication>>,
+  username: string,
+  password: string,
+) => request(app.getHttpServer()).post('/api/auth/login').send({ username, password });
+
+const LIMITED_15 = 'Too many unsuccessful sign-ins. Try again in 15 minutes.';
 
 test('API routes need a signed-in user', () =>
   withApp(async (app) => {
@@ -227,4 +245,147 @@ test('no token is handed out when the sign-in cannot be logged', () =>
       .send({ username: 'admin', password: 'Admin123!' })
       .expect(500);
     assert.equal(response.body.token, undefined);
+  }));
+
+test('the 5th failed sign-in starts a cooldown and says when to try again', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    for (let i = 0; i < 4; i++) {
+      const response = await login(app, 'admin', 'wrong').expect(401);
+      assert.equal(response.body.message, SIGN_IN_MESSAGES.invalid);
+      assert.equal(response.headers['retry-after'], undefined);
+    }
+    const fifth = await login(app, 'admin', 'wrong').expect(429);
+    assert.equal(fifth.body.message, LIMITED_15);
+    assert.equal(fifth.headers['retry-after'], '900');
+  }));
+
+test('the right password is refused during the cooldown and works once it ends', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    const clock = fakeClock(app);
+    for (let i = 0; i < 5; i++) await login(app, 'admin', 'wrong');
+    clock.at += 60_000;
+    const refused = await login(app, 'admin', 'Admin123!').expect(429);
+    assert.equal(refused.body.message, 'Too many unsuccessful sign-ins. Try again in 14 minutes.');
+    assert.equal(refused.headers['retry-after'], '840');
+    assert.equal(refused.body.token, undefined);
+    clock.at += 839_001;
+    const lastSecond = await login(app, 'admin', 'Admin123!').expect(429);
+    assert.equal(lastSecond.body.message, 'Too many unsuccessful sign-ins. Try again in 1 minute.');
+    assert.equal(lastSecond.headers['retry-after'], '1');
+    clock.at += 999;
+    const response = await login(app, 'admin', 'Admin123!').expect(200);
+    assert.equal(app.get(TokenService).verify(response.body.token)?.userId, 'u-1');
+  }));
+
+test('a successful sign-in clears the failed sign-in count', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    for (let i = 0; i < 4; i++) await login(app, 'admin', 'wrong').expect(401);
+    await login(app, 'admin', 'Admin123!').expect(200);
+    for (let i = 0; i < 4; i++) await login(app, 'admin', 'wrong').expect(401);
+  }));
+
+test('known and unknown usernames get the same sign-in refusals', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    const logged = captureActivity(app);
+    const answers = async (username: string) => {
+      const seen: unknown[] = [];
+      for (let i = 0; i < 6; i++) {
+        const response = await login(app, username, 'wrong');
+        seen.push([response.status, response.body, response.headers['retry-after'] ?? null]);
+      }
+      return seen;
+    };
+    const known = await answers('admin');
+    assert.deepEqual(await answers('nobody'), known);
+    assert.deepEqual(
+      known.map((answer) => (answer as unknown[])[0]),
+      [401, 401, 401, 401, 429, 429],
+    );
+    // Each attempt is still logged, against the account when the username matches one.
+    assert.deepEqual(
+      logged.map((e) => [e.actor.username, e.actor.id]),
+      [...Array(6).fill(['admin', 'u-1']), ...Array(6).fill(['nobody', null])],
+    );
+  }));
+
+test('capitals and spaces in the username share one sign-in cooldown', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin, productHead);
+    fakeClock(app);
+    for (const typed of ['admin', 'Admin', ' ADMIN ', 'admin ', 'ADMIN'])
+      await login(app, typed, 'x');
+    assert.equal((await login(app, '  aDmIn', 'Admin123!').expect(429)).body.message, LIMITED_15);
+    // Another account on the same connection signs in as usual.
+    await login(app, 'productteam', 'Admin123!').expect(200);
+  }));
+
+test('a missing password does not count toward the sign-in cooldown', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    for (let i = 0; i < 5; i++) await login(app, 'admin', '').expect(400);
+    await login(app, 'admin', 'wrong').expect(401);
+  }));
+
+test('an inactive account with the right password is not counted toward the cooldown', () =>
+  withApp(async (app) => {
+    knowAccount(app, { ...admin, active: false });
+    fakeClock(app);
+    for (let i = 0; i < 6; i++) {
+      const response = await login(app, 'admin', 'Admin123!').expect(403);
+      assert.equal(response.body.message, SIGN_IN_MESSAGES.inactive);
+    }
+  }));
+
+test('a sign-in whose account lookup fails does not count toward the cooldown', () =>
+  withApp(async (app) => {
+    fakeClock(app);
+    app.get(AccountsRepository).findForSignIn = async () => {
+      throw new Error('database unavailable');
+    };
+    for (let i = 0; i < 5; i++) await login(app, 'admin', 'Admin123!').expect(500);
+    knowAccount(app, admin);
+    await login(app, 'admin', 'Admin123!').expect(200);
+  }));
+
+test('an oversized sign-in request is refused before it is counted', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    await login(app, 'a'.repeat(20_000), 'wrong').expect(413);
+    await login(app, 'admin', 'x'.repeat(20_000)).expect(413);
+    assert.equal(app.get(SignInLimiter).size, 0);
+    // An ordinary sign-in still fits.
+    await login(app, 'admin', 'Admin123!').expect(200);
+  }));
+
+test('refused sign-ins are logged without passwords or tokens', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    const clock = fakeClock(app);
+    const logged = captureActivity(app);
+    for (let i = 0; i < 5; i++) await login(app, 'admin', 'Guess-Pw-1');
+    await login(app, 'Admin', 'Admin123!').expect(429);
+    clock.at += 900_000;
+    const response = await login(app, 'admin', 'Admin123!').expect(200);
+    const refused = ['auth.sign-in-failed', 'refused', 'u-1'];
+    assert.deepEqual(
+      logged.map((e) => [e.action, e.result ?? 'succeeded', e.actor.id, e.reason ?? null]),
+      [
+        ...Array(4).fill([...refused, SIGN_IN_MESSAGES.invalid]),
+        [...refused, LIMITED_15],
+        [...refused, LIMITED_15],
+        ['auth.signed-in', 'succeeded', 'u-1', null],
+      ],
+    );
+    const text = JSON.stringify(logged);
+    for (const secret of ['Guess-Pw-1', 'Admin123!', response.body.token])
+      assert.ok(!text.includes(secret), 'the activity log holds ' + secret);
   }));

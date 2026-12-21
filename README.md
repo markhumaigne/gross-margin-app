@@ -9,23 +9,32 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
 1. Copy `backend/.env.example` to `backend/.env` (it is git-ignored; never commit it).
 2. In the Supabase dashboard open **Connect → ORMs → Prisma** and fill in:
 
-   | Variable       | Value                                                                                   |
-   | -------------- | --------------------------------------------------------------------------------------- |
-   | `DATABASE_URL` | Transaction pooler (port 6543). Used by the running API.                                |
-   | `DIRECT_URL`   | Session pooler or direct connection (port 5432). Used by the Prisma CLI and the seeder. |
-   | `AUTH_SECRET`  | Your own random secret of at least 32 characters, used to sign sign-in tokens.          |
+   | Variable       | Value                                                                                      |
+   | -------------- | ------------------------------------------------------------------------------------------ |
+   | `DATABASE_URL` | Transaction pooler (port 6543). Used by the running API and `db:setup`.                    |
+   | `DIRECT_URL`   | Session pooler or direct connection (port 5432). Used by the Prisma CLI and the demo seed. |
+   | `AUTH_SECRET`  | Your own random secret of at least 32 characters, used to sign sign-in tokens.             |
 
    If queries through port 6543 fail with prepared-statement errors, add `?pgbouncer=true` to `DATABASE_URL` (or use the 5432 session pooler instead).
 
-3. Install, create the tables and add the demo data:
+3. Install, create the tables and create the first Admin:
 
    ```powershell
    npm install
    npm run db:deploy -w backend
-   npm run db:seed -w backend
+   npm run db:setup -w backend -- --username <username> --name "<full name>"
    ```
 
-   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The migration `20261207000000_price_book_archive` adds `archived_at` and `archived_by`, and makes price book names unique only among books that aren't archived (see **Archiving and deleting a price book**). The app reaches the tables only through the NestJS API. `db:seed` adds the three demo accounts and three price books, and does nothing if accounts already exist. It prints `Seeded demo accounts, products and price books.`
+   `db:deploy` applies the migrations in `backend/prisma/migrations`: they create the tables (`users`, `price_books`, `price_book_entries`, `activity_log`, `activity_log_settings`), their unique indexes, and turn on row level security on each table so Supabase's public data API cannot read them. The migration `20261126130000_drop_products` removes the former product catalog table (`products`) if it is still there. The migration `20261201000000_activity_log` adds the append-only activity log (see **Activity log**). The migration `20261204000000_price_book_lock` adds `locked_at` and `locked_by` to `price_books` (see **Locking a price book**). The migration `20261207000000_price_book_archive` adds `archived_at` and `archived_by`, and makes price book names unique only among books that aren't archived (see **Archiving and deleting a price book**). The app reaches the tables only through the NestJS API.
+
+   `db:setup` creates one account, an active Admin for the person you name, and nothing else: no demo accounts and no price books.
+
+   - **The password.** Setup asks for it twice and doesn't show what you type. It needs at least 8 characters and can't be one of the demo passwords. Or press Enter at the first question to have a 20-character password generated. Setup shows that one once, after the account is created, so keep it in a password manager straight away.
+   - **In a script,** pipe the password in with `--password-stdin`: setup reads the first line of standard input.
+   - **Nothing in the output.** Setup never takes a password as an argument, which would stay in the shell history. It never writes a password or its hash to its output, except a generated password, which it shows only on a terminal: it refuses to generate one when its output goes to a file or a log. The **Activity log** shows the new account as created by `(setup)`.
+   - **Once only.** If the database already has any account, setup changes nothing (no account, permission, price book or log entry). It says how many accounts it found, and how many have demo usernames. To add more Admins later, use **User accounts**.
+
+   Then sign in and set up the other accounts (see **Accounts and access**). For development with sample data, run `npm run db:seed:demo -w backend` on an empty database instead (see **Demo accounts for development and tests**).
 
 ### Test database
 
@@ -65,7 +74,7 @@ npm install
 npm start
 ```
 
-Open **http://127.0.0.1:4200** and sign in with a seeded account (see below). The API runs at **http://127.0.0.1:3000**. Stop with Ctrl+C. The API refuses to start unless `DATABASE_URL` is set and `AUTH_SECRET` has at least 32 characters.
+Open **http://127.0.0.1:4200** and sign in with the Admin you created with `db:setup` (or a demo account on a development database). The API runs at **http://127.0.0.1:3000**. Stop with Ctrl+C. The API refuses to start unless `DATABASE_URL` is set and `AUTH_SECRET` has at least 32 characters.
 
 To run separately:
 
@@ -121,9 +130,18 @@ On the server (Docker with Compose v2):
 
    `migrate` should show `Exited (0)` and `api` `healthy`. Then `https://<domain>/api/health` returns `{"status":"ok"}`.
 
+4. Create the first Admin, once, when the database has no accounts yet:
+
+   ```bash
+   docker compose exec api node dist/backend/src/setup.js --username <username> --name "<full name>"
+   ```
+
+   This is `db:setup` (see **Database setup**) inside the API container: type the password twice, or press Enter to have one generated and shown once. Running it again changes nothing. If the database already has accounts, for example the demo accounts, see **Demo accounts in an existing installation**.
+
 After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
 
-- **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading.
+- **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
+- **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too. Traefik itself is not changed.
 - **Request size limits.** nginx (`deploy/nginx.conf`) allows each kind of request a little more than the API does (see **Request size limits** under **Limits and data handling**), so the API is the one that refuses, with a message saying what to do. Anything larger nginx refuses itself with a general JSON message. When you change a limit in `backend/src/requests/request-limits.ts`, change the matching `client_max_body_size` too.
 - **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. With the default, reports up to about 22,000 rows work. A larger one stops the API with "JavaScript heap out of memory" in `docker compose logs api`, and the API restarts. Raise the limit only if the server has that much memory free beside everything else it runs.
 - **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. Automatic deploys build on GitHub instead. To update by hand on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
@@ -137,7 +155,7 @@ After that, each merge to `main` updates the server by itself once **Automatic d
   docker compose up -d
   ```
 
-- **Seeded accounts.** The server never seeds. Don't run `db:seed` against a database a public site uses unless you reset the demo passwords straight after: they are published in this README.
+- **No demo accounts.** The server never adds demo accounts: Compose only applies migrations, and `db:setup` creates a single Admin. Never run `db:seed:demo` against a database a public site uses: the demo passwords are published in this README. If that database had them before, see **Demo accounts in an existing installation**.
 
 ### Automatic deploys
 
@@ -213,19 +231,18 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 
 Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sessionStorage. Refreshing the page keeps you signed in on the same page but clears the uploaded report; signing out or closing the tab ends the session. Accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
 
-### Seeded accounts and access
+### Sign-in limits
 
-`npm run db:seed -w backend` creates these accounts the first time it runs against an empty database:
+After 5 unsuccessful sign-ins for one username within 15 minutes, that username is paused for 15 minutes. The fifth unsuccessful attempt gets "Too many unsuccessful sign-ins. Try again in N minutes." (HTTP 429 with `Retry-After` in seconds), and so does every attempt during the pause, even with the right password, which is not checked then. The pause ends on its own and is not extended by more attempts; a successful sign-in clears the count. The username is matched the way sign-in matches it, ignoring capitals and surrounding spaces, and a username with no account is paused the same way, so the answer never shows whether an account exists. Other usernames are not affected, so people who share a connection still sign in. Each refused attempt is logged as a failed sign-in with the message the person saw (see **Activity log**); passwords and tokens are never logged. An attempt whose password could not be checked, because the database did not answer, does not count. A sign-in request larger than 10 KB is refused (HTTP 413) before it is read. The counts are kept in the API's memory, so restarting the API (`docker compose restart api` in the Docker deployment) clears every pause. That is the way out if someone keeps a username paused on purpose, which anyone who knows the username can do by trying it 5 times every 15 minutes.
 
-| Username         | Password             | Role              | Price book access   |
-| ---------------- | -------------------- | ----------------- | ------------------- |
-| admin            | Admin123!            | Admin             | All                 |
-| accounting       | Accounting123!       | Accounting Head   | – (calculator only) |
-| productteam      | Product123!          | Product Head      | All                 |
-| productmanager   | ProductManager123!   | Product Manager   | Every PL price book |
-| productassistant | ProductAssistant123! | Product Assistant | PL000013 only       |
+In the Docker deployment, nginx also limits sign-in requests from one visitor address: 31 at once, then one every 2 seconds, which is enough for an office on one connection to sign in together. Past that, it answers "Too many sign-in attempts from this network. Try again in a minute." If the domain is served through another proxy, such as Cloudflare's, the address nginx sees is that proxy's.
 
-These passwords are public (they are in this README and the source). Before real use, sign in as `admin` and, on **Accounts**, reset each seeded account's password (**Password**) and change its name to the real person's (**Name**), or add new accounts on **User accounts** and deactivate the seeded ones on **Accounts**.
+### Accounts and access
+
+A new installation starts with one account: the Admin that `db:setup` created. That Admin signs in and:
+
+1. on **User accounts**, adds an account for each person. The Accounting Head and Product Head can't be created directly, so add those two people as Admin, Product Manager or Product Assistant first;
+2. on **User accounts**, uses **Transfer Accounting Head** and **Transfer Product Head** to give those roles to the right people. Until then, each shows **None assigned**. An Admin can't transfer either role to their own account.
 
 | Module                                                       | Admin | Accounting Head | Product Head | Product Manager / Assistant |
 | ------------------------------------------------------------ | ----- | --------------- | ------------ | --------------------------- |
@@ -239,7 +256,33 @@ These passwords are public (they are in this README and the source). Before real
 | User accounts (`/users`, add accounts)                       | all   | –               | their team   | –                           |
 | Activity log (`/activity`)                                   | all   | all             | own + team   | own                         |
 
-The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. Exactly one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role on **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
+The old `/sales-report` address forwards to the calculator. The sidebar shows only permitted modules, route guards send signed-out visitors to sign in (returning them afterwards when their role allows it) and send others to **Access denied**, and the API enforces the same permissions on every request. At most one account holds Accounting Head and at most one holds Product Head: an Admin transfers either role on **User accounts**, choosing the previous holder's new role in the same step. The last active Admin cannot be demoted or deactivated, and Admins cannot deactivate themselves. Inactive and resigned accounts cannot sign in.
+
+### Demo accounts for development and tests
+
+`npm run db:seed:demo -w backend` creates these accounts, and three demo price books (PL000013, PL000030 and PL000034), on an empty development database. It does nothing if the database already has accounts, and it refuses to run with `NODE_ENV=production`. The database and browser tests load the same accounts into the test schema by themselves.
+
+| Username         | Password             | Role              | Price book access   |
+| ---------------- | -------------------- | ----------------- | ------------------- |
+| admin            | Admin123!            | Admin             | All                 |
+| accounting       | Accounting123!       | Accounting Head   | – (calculator only) |
+| productteam      | Product123!          | Product Head      | All                 |
+| productmanager   | ProductManager123!   | Product Manager   | Every PL price book |
+| productassistant | ProductAssistant123! | Product Assistant | PL000013 only       |
+
+These passwords are public (they are in this README and the source). Use them only on your own computer or a test database, never on a database that a shared or public site uses. A real installation starts with `db:setup` instead.
+
+### Demo accounts in an existing installation
+
+A database that was set up with the old `db:seed` command has the five demo accounts, and anyone who has read this README knows their passwords. `db:setup` won't change such a database: it reports how many accounts have demo usernames. To make the installation safe, sign in as an Admin and follow these steps in order:
+
+1. **Review the demo accounts.** On **Accounts**, look for the usernames `admin`, `accounting`, `productteam`, `productmanager` and `productassistant`. Their names start with "Demo" unless someone changed them. Click **Activity** on each row to see when it signed in and what it changed, and check any action you can't explain.
+2. **Keep an active Admin of your own.** Before you change `admin`, add an Admin account for yourself on **User accounts** with a new password, sign out, and sign in with it. The app never lets the last active Admin be deactivated or lose the role, and never lets an Admin deactivate their own account, so do this first.
+3. **Transfer the head roles.** `accounting` (Accounting Head) and `productteam` (Product Head) can't be deactivated while they hold their roles. Add an account for each real person on **User accounts**, then use **Transfer Accounting Head** and **Transfer Product Head** there. Choose Product Manager or Product Assistant as the demo account's new role.
+4. **Retire the demo accounts.** On **Accounts**, deactivate each demo account, `admin` last, while signed in as your own Admin. If a real person keeps using one, reset its password (**Password**) and change its name (**Name**) instead. You can't see whether a published password was ever changed, so reset it anyway. A reset signs that account out everywhere.
+5. **Check the result.** **Accounts** should show at least one active Admin that belongs to a real person, both head roles held by real people, and each demo account either inactive or renamed for a real person with a reset password.
+
+The demo seed also added three price books (PL000013, PL000030 and PL000034). If you don't use them, archive them on **Price books** and delete them on **Archive**.
 
 ### Product Head, Product Managers and Product Assistants
 
@@ -315,7 +358,7 @@ What is logged:
 
 | Area         | Actions                                                                                                                                                                                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried), and requests refused for lack of permission                                                                                                                                                                |
+| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried and why it was refused, including while that username is paused), and requests refused for lack of permission                                                                                                |
 | Accounts     | Created an account, changed a role, transferred the Accounting Head or Product Head role, activated, deactivated or resigned an account, changed a name, reset a password (never the password itself), changed price book access (with each Price ID granted or revoked as a record) |
 | Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration                                                                                |
 | Price books  | Created, edited, duplicated, imported, activated, deactivated, deleted, locked, unlocked, archived or restored a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                               |
@@ -503,7 +546,7 @@ Use **Export settings**, or edit Configuration Settings from a calculated report
 
 ## API
 
-All routes except `GET /api/health` and `POST /api/auth/login` require a signed-in, active user (`Authorization: Bearer <token>`). The permission column shows what else is needed. Admin has every permission; Accounting Head has `calculator`; the Product Head has `price-books`, `price-book-import` and `users`; Product Managers and Product Assistants have `price-books`. Account routes are further limited to the accounts the caller manages (an account they don't manage answers 404), and price book routes to the caller's price book access (a book outside it answers 404 "Price book not found.").
+All routes except `GET /api/health` and `POST /api/auth/login` require a signed-in, active user (`Authorization: Bearer <token>`). The permission column shows what else is needed. Admin has every permission; Accounting Head has `calculator`; the Product Head has `price-books`, `price-book-import` and `users`; Product Managers and Product Assistants have `price-books`. Account routes are further limited to the accounts the caller manages (an account they don't manage answers 404), and price book routes to the caller's price book access (a book outside it answers 404 "Price book not found."). `POST /api/auth/login` answers 429 with `Retry-After` (seconds) while the username is paused (see **Sign-in limits**).
 
 | Endpoint                            | Permission                    | Purpose                                                     |
 | ----------------------------------- | ----------------------------- | ----------------------------------------------------------- |
@@ -556,10 +599,11 @@ ExcelJS writes Product IDs and original Payment text as literal string cells (ne
 
 ### Request size limits
 
-Ordinary requests may be at most 100 KB. Only the operations below get more, sized to the data they carry (`backend/src/requests/request-limits.ts`):
+Ordinary requests may be at most 100 KB. The operations below have their own limits, sized to the data they carry (`backend/src/requests/request-limits.ts`):
 
 | Operation                         | Routes                                                                              | Limit          | Why                                                                                                                           |
 | --------------------------------- | ----------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Sign in                           | `POST /api/auth/login`                                                              | 10 KB          | A username and a password, read before sign-in (see **Sign-in limits**)                                                       |
 | Everything else (default)         | all other routes                                                                    | 100 KB         | The largest is a Price ID access list at its 2,000-ID cap, under 100 KB                                                       |
 | Create, save or import price book | `POST /api/price-books`, `PUT /api/price-books/:id`, `POST /api/price-books/import` | 10 MB          | A price book at its 20,000-product cap is about 7 MB to save and 4 MB to import                                               |
 | Export calculator settings        | `POST /api/config/export`                                                           | 1 MB           | The default settings are 3.5 KB                                                                                               |
@@ -615,9 +659,10 @@ Used by every feature:
 shared/common/                      Money, dates and the Result type
 shared/testing/                     The test harness and the loader that finds *.spec.ts files
 backend/src/auth/                   Sign-in, tokens, auth guard and permissions
-backend/src/database/               Prisma client, row mappers, locks and first-run seeding
-backend/src/requests/               Request size limits and the one place request bodies are read
-backend/prisma/                     schema.prisma, migrations and the seed CLI
+backend/src/setup.ts                First-time setup: creates the first Admin (db:setup)
+backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
+backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
+backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
 backend/scripts/                    Test schema preparation
 backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)
 frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
