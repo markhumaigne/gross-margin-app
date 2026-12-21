@@ -9,6 +9,7 @@ import { AccountsService } from '../accounts/accounts.service';
 import { createApplication } from '../create-app';
 import { ActivityLogService } from '../activity/activity-log.service';
 import { AuthService } from './auth.service';
+import { SignInLimiter } from './sign-in-limiter';
 import { TokenService } from './token.service';
 import type { PrismaService } from '../database/prisma.service';
 import { SIGN_IN_MESSAGES } from '../../../shared/accounts/user-accounts';
@@ -33,6 +34,7 @@ test('sign-in matches the exact username, not a pattern', async () => {
       new AccountsRepository(db as unknown as PrismaService),
       new TokenService(),
       new ActivityLogService(db as unknown as PrismaService),
+      new SignInLimiter(),
     );
     assert.equal((await auth.signIn('A_B', 'Password-ab1')).user.id, 'x-1');
     assert.equal((await auth.signIn(' AXB ', 'Password-axb2')).user.id, 'x-2');
@@ -63,6 +65,7 @@ test('a resigned account cannot sign in, and the attempt is logged', async () =>
       new AccountsRepository(db as unknown as PrismaService),
       new TokenService(),
       activity,
+      new SignInLimiter(),
     );
     const [{ now }] = await db.$queryRaw<{ now: Date }[]>`SELECT now() AS now`;
     await assert.rejects(

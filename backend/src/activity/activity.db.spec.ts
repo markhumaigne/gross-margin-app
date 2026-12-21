@@ -8,6 +8,7 @@ import { AccountsRepository } from '../accounts/accounts.repository';
 import { AccountsService } from '../accounts/accounts.service';
 import { ActivityLogService } from './activity-log.service';
 import { AuthService } from '../auth/auth.service';
+import { SignInLimiter } from '../auth/sign-in-limiter';
 import { TokenService } from '../auth/token.service';
 import type { PrismaClient } from '../generated/prisma/client';
 import type { PrismaService } from '../database/prisma.service';
@@ -41,7 +42,7 @@ async function setup() {
       activity,
       new AccountsRepository(prisma),
     ),
-    auth: new AuthService(repository, new TokenService(), activity),
+    auth: new AuthService(repository, new TokenService(), activity, new SignInLimiter()),
   };
 }
 
