@@ -54,7 +54,8 @@ These agree with the README's figures from the container: 22,000 rows work at 76
   unread, and keeps its place in line until its turn or the 60 seconds are over.
 - A database that stops answering: the activity log's calls outside a transaction, the only ones a
   job waits for, end with a 503 after a minute (`backend/src/database/answer.ts`), so a connection
-  that dropped silently doesn't keep everyone else out. Two alternatives were rejected. A limit on
+  that dropped silently doesn't keep everyone else out. Reading up to 100,000 entries for an export
+  gets 5 minutes, as long as nginx waits. Two alternatives were rejected. A limit on
   the whole job frees the place while slow work may still be running, so two jobs could be in memory.
   A query timeout on the connection could return a transaction's connection to the pool without its
   rollback.
