@@ -750,7 +750,7 @@ backend/src/access-check.ts         Compares the database's roles and grants wit
 backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
 backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
-backend/scripts/                    Test schema preparation and the release review (release:review)
+backend/scripts/                    Test schema preparation
 backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)
 frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
 frontend/test/                      Test runner for the shared/ and frontend/src checks (ts-node)
