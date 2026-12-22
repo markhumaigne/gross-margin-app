@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable, takeUntil } from 'rxjs';
 import {
   CalculationResponse,
   Configuration,
@@ -14,14 +14,17 @@ export class ExcelApiService {
   defaults() {
     return firstValueFrom(this.http.get<Configuration>('/api/config/defaults'));
   }
-  preview(file: File, headerRow?: number) {
+  /** `cancelled` stops the upload when it emits, so the server can take the next workbook. */
+  preview(file: File, headerRow: number | undefined, cancelled: Observable<void>) {
     const data = new FormData();
     data.append('file', file);
     return firstValueFrom(
-      this.http.post<WorkbookPreview>(
-        `/api/excel/preview${headerRow ? '?headerRow=' + headerRow : ''}`,
-        data,
-      ),
+      this.http
+        .post<WorkbookPreview>(
+          `/api/excel/preview${headerRow ? '?headerRow=' + headerRow : ''}`,
+          data,
+        )
+        .pipe(takeUntil(cancelled)),
     );
   }
   calculate(

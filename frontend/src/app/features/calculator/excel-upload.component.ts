@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { Subject } from 'rxjs';
 import { readableError } from '../../core/api-result';
 import { ExcelApiService } from './excel-api.service';
 import { ReportUpload, SheetPreview, WorkbookPreview, CostBasis } from './models';
@@ -35,6 +36,8 @@ export class ExcelUploadComponent {
     this.paymentScopeControl.valueChanges.subscribe(() => this.emit());
   }
   private generation = 0;
+  /** Emits when another file replaces the one being uploaded. */
+  private readonly replaced = new Subject<void>();
   get title() {
     return 'Sales Report';
   }
@@ -98,19 +101,25 @@ export class ExcelUploadComponent {
   }
   async load(file: File, headerRow?: number) {
     const generation = ++this.generation;
+    this.replaced.next();
     this.reportChange.emit(undefined);
     this.error.set('');
     this.loading.set(true);
     this.file = file;
     this.selected.set(undefined);
-    if (!/\.xlsx?$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
-      this.error.set('Choose an .xlsx or .xls workbook no larger than 10 MB.');
+    const isWorkbook = /\.xlsx?$/i.test(file.name);
+    if (!isWorkbook || file.size > 10 * 1024 * 1024) {
+      this.error.set(
+        isWorkbook
+          ? 'This workbook is larger than 10 MB. Save it as .xlsx, or split the Sales Report into shorter date ranges, and upload each part.'
+          : 'Choose an Excel workbook (.xlsx or .xls).',
+      );
       this.loading.set(false);
       this.workbook.set(undefined);
       return;
     }
     try {
-      const workbook = await this.api.preview(file, headerRow);
+      const workbook = await this.api.preview(file, headerRow, this.replaced);
       if (generation !== this.generation) return;
       this.workbook.set(workbook);
       const sheets = [...workbook.sheets].sort(

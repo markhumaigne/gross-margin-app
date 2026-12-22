@@ -827,3 +827,48 @@ test('A download refused as too large says what to do, and works again once it f
   expect((await downloadBuffer(await downloaded)).subarray(0, 2).toString()).toBe('PK');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('A report that is too large says how to split it, and a smaller one then works', async ({
+  page,
+}) => {
+  await signIn(page);
+  const upload = page.getByLabel('Upload Sales Report', { exact: true });
+  const book = XLSX.utils.book_new();
+  const rows = Array.from({ length: 50_002 }, (_, i) => [i]);
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'Sales Report');
+  const large = XLSX.write(book, { type: 'buffer', compression: true }) as Buffer;
+  await upload.setInputFiles({ ...fixture(), name: 'large.xlsx', buffer: large });
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    'The worksheet "Sales Report" has more than 50,000 rows. Split the Sales Report into shorter date ranges and upload each part. If the rows after your data are empty, delete them and save the workbook again.',
+  );
+  await upload.setInputFiles({ ...fixture(), buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
+  await expect(alert).toHaveText(
+    'This workbook is larger than 10 MB. Save it as .xlsx, or split the Sales Report into shorter date ranges, and upload each part.',
+  );
+  await upload.setInputFiles(fixture());
+  await expect(page.locator('.records-badge')).toHaveText('3 records');
+  await expect(alert).toHaveCount(0);
+  await page.getByRole('button', { name: 'Calculate Bank Rate Deductions' }).click();
+  await expect(
+    page.getByRole('button', { name: /Download Calculated Excel Report/ }),
+  ).toBeEnabled();
+});
+
+test('Replacing a workbook while it uploads cancels that upload', async ({ page }) => {
+  await signIn(page);
+  const upload = page.getByLabel('Upload Sales Report', { exact: true });
+  let uploads = 0;
+  // The first upload is never answered; the next ones go to the API.
+  await page.route('**/api/excel/preview', (route) =>
+    uploads++ === 0 ? undefined : route.continue(),
+  );
+  const cancelled = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/excel/preview'));
+  await upload.setInputFiles({ ...fixture(), name: 'first.xlsx' });
+  await expect.poll(() => uploads).toBe(1);
+  await upload.setInputFiles({ ...fixture(), name: 'second.xlsx' });
+  await cancelled;
+  await expect(page.locator('.records-badge')).toHaveText('3 records');
+  await expect(page.getByText('second.xlsx')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
