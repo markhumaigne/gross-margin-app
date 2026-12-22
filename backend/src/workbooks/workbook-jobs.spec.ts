@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { request as httpRequest } from 'node:http';
+import { Agent, request as httpRequest } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
+import { mock } from 'node:test';
 import { HttpException } from '@nestjs/common';
 import request from 'supertest';
 import { test } from '../../../shared/testing/harness';
@@ -14,8 +15,10 @@ import { ConfigService } from '../calculator/config/config.service';
 import { ExcelExportService } from '../calculator/excel/excel-export.service';
 import { ExcelService } from '../calculator/excel/excel.service';
 import { createApplication } from '../create-app';
+import { DATABASE_ANSWER_MS, NO_DATABASE_ANSWER } from '../database/answer';
+import type { PrismaService } from '../database/prisma.service';
 import { DEFAULT_REQUEST_LIMITS } from '../requests/request-limits';
-import { JOB_TOO_LONG, SERVER_BUSY, WorkbookJobs } from './workbook-jobs';
+import { SERVER_BUSY, WorkbookJobs } from './workbook-jobs';
 import {
   MEMORY_COST,
   tooMuchDataMessage,
@@ -44,6 +47,7 @@ async function withApp(limits: Partial<WorkbookLimits>, run: (app: App) => Promi
   try {
     await run(app);
   } finally {
+    app.getHttpServer().closeAllConnections();
     await app.close();
   }
 }
@@ -271,24 +275,56 @@ test('Waiting uploads are read ahead only within the memory they share', () =>
     }
   }));
 
-test('A job that never ends is given up, and the next workbook gets its place', () =>
-  withApp({ jobs: 1, waitingJobs: 0, jobMs: 1000 }, async (app) => {
+test('A database that stops answering ends the job, and the next workbook gets its place', () =>
+  withApp({ jobs: 1, waitingJobs: 0 }, async (app) => {
     const auth = authorize(app);
     const activity = app.get(ActivityLogService);
-    const record = activity.record;
-    const database = gate();
-    activity.record = () => database.opened; // a connection that dropped silently
+    const { record } = activity;
+    const asked = gate();
+    const createMany = () => (asked.open(), new Promise(() => undefined));
+    const silent = new ActivityLogService({
+      activityLog: { createMany },
+    } as unknown as PrismaService);
+    activity.record = (drafts) => silent.record(drafts);
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const stuck = preview(app, auth).then((r) => r);
+    await asked.opened;
+    mock.timers.tick(DATABASE_ANSWER_MS);
+    mock.timers.reset();
+    activity.record = record;
+    const answer = await Promise.race([stuck, pause(2000).then(() => undefined)]);
+    assert.deepEqual([answer?.status, answer?.body.message], [503, NO_DATABASE_ANSWER]);
+    await preview(app, auth).expect(201);
+  }));
+
+test('A body that no route reads does not hold up the next request on its connection', () =>
+  withApp({ jobs: 1, waitingJobs: 0 }, async (app) => {
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const send = (method: string, path: string, length: number) => {
+      const headers = {
+        Authorization: authorize(app),
+        'Content-Type': 'text/plain',
+        'Content-Length': length,
+      };
+      const call = httpRequest({ port, host: '127.0.0.1', agent, method, path, headers });
+      const status = new Promise<number | undefined>((resolve) => {
+        call.on('response', (response) => resolve(response.resume().statusCode));
+        call.on('error', () => resolve(undefined));
+      });
+      call.flushHeaders();
+      return { call, status };
+    };
     try {
-      const stuck = await Promise.race([
-        preview(app, auth).then((r) => r),
-        pause(3000).then(() => undefined),
-      ]);
-      assert.ok(stuck, 'the person gets an answer');
-      assert.deepEqual([stuck.status, stuck.body.message], [503, JOB_TOO_LONG]);
-      activity.record = record;
-      await preview(app, auth).expect(201);
+      // Text is not an upload, so the answer comes before the body does.
+      const refused = send('POST', '/api/excel/preview', 3_000_000);
+      assert.equal(await refused.status, 400);
+      refused.call.end(Buffer.alloc(3_000_000));
+      const next = send('GET', '/api/config/defaults', 0);
+      next.call.end();
+      assert.equal(await Promise.race([next.status, pause(2000)]), 200);
     } finally {
-      database.open();
+      agent.destroy();
     }
   }));
 

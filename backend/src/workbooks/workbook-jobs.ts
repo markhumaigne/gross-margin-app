@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
-import { finalize, throwError, timeout } from 'rxjs';
+import { finalize } from 'rxjs';
 import { WORKBOOK_LIMITS, WorkbookLimits } from './workbook-limits';
 
 const JOB_KEY = 'workbook:job';
@@ -19,9 +19,6 @@ export const WorkbookJob = () => SetMetadata(JOB_KEY, true);
 
 export const SERVER_BUSY =
   'The server is working on other workbooks right now. Wait a minute and try again.';
-
-export const JOB_TOO_LONG =
-  'The server could not finish this in time. Wait a minute and try again.';
 
 /** The places for workbook jobs: `limits.jobs` run at once and the rest wait in line. */
 @Injectable()
@@ -111,15 +108,13 @@ const SEND_MS = 30_000;
  * and results of waiting jobs are not parsed until their turn comes, and only `waitingBytes` of
  * them are in memory. The place is kept until the work has ended, well or not, and its response is
  * sent or the client is gone; a client that leaves does not free it while the work is still going
- * on. Work that never ends, such as a write to a database that stopped answering, is given up
- * after `jobMs`, so it can't keep everyone else out.
+ * on. So a job must not wait forever: ActivityLogService limits how long the database may take.
  */
 @Injectable()
 export class WorkbookJobInterceptor implements NestInterceptor {
   constructor(
     private readonly reflector: Reflector,
     private readonly jobs: WorkbookJobs,
-    @Inject(WORKBOOK_LIMITS) private readonly limits: WorkbookLimits,
   ) {}
 
   async intercept(context: ExecutionContext, next: CallHandler) {
@@ -131,6 +126,9 @@ export class WorkbookJobInterceptor implements NestInterceptor {
     const client = new AbortController();
     response.once('close', () => client.abort());
     if (response.destroyed) client.abort(); // left during the sign-in check, before this listened
+    // Node discards what a route leaves unread, but not once readAhead has started on it; the next
+    // request on the connection would wait behind it.
+    response.once('finish', () => request.resume());
     const putBack = this.jobs.readAhead(request);
     const leave = await this.jobs
       .enter(client.signal)
@@ -140,10 +138,6 @@ export class WorkbookJobInterceptor implements NestInterceptor {
         throw refusal;
       });
     return next.handle().pipe(
-      timeout({
-        first: this.limits.jobMs,
-        with: () => throwError(() => new ServiceUnavailableException(JOB_TOO_LONG)),
-      }),
       finalize(() => {
         if (client.signal.aborted) return leave();
         const stalled = setTimeout(leave, SEND_MS);
