@@ -143,7 +143,7 @@ After that, each merge to `main` updates the server by itself once **Automatic d
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
 - **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too. Traefik itself is not changed.
 - **Request size limits.** nginx (`deploy/nginx.conf`) allows each kind of request a little more than the API does (see **Request size limits** under **Limits and data handling**), so the API is the one that refuses, with a message saying what to do. Anything larger nginx refuses itself with a general JSON message. When you change a limit in `backend/src/requests/request-limits.ts`, change the matching `client_max_body_size` too.
-- **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. With the default, reports up to about 22,000 rows work. A larger one stops the API with "JavaScript heap out of memory" in `docker compose logs api`, and the API restarts. Raise the limit only if the server has that much memory free beside everything else it runs.
+- **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. The API processes one workbook at a time within a budget it takes from that limit, and refuses a workbook that doesn't fit with a message saying how to split it (see **Workbook memory** under **Limits and data handling**). Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. So with the default, reports up to about 22,000 rows work, and with 1 GB (`1g`) up to about 31,000. Raise the limit only if the server has that much memory free beside everything else it runs.
 - **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. Automatic deploys build on GitHub instead. To update by hand on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
 
   ```bash
@@ -205,7 +205,7 @@ After the first automatic deploy, remove the images the server built before: `do
 
 ## Use the calculator
 
-1. Upload a Sales Report (.xlsx or .xls, up to 10 MB).
+1. Upload a Sales Report (.xlsx or .xls, up to 10 MB). If it is too large to process, the message says how to split it, for example into shorter date ranges; upload and calculate each part.
 2. Select its worksheet. Inspect the first ten rows, detected headers and row count. Override column mappings or the header row when necessary.
 3. Check **Cost basis** and **Explicit payment amounts apply to**. The supplied report is recognized as unit cost with invoice payment amounts repeated across products.
 4. Review rates, banks, branches, aliases, patterns and non-card methods.
@@ -595,7 +595,7 @@ A request body is read only after the sign-in and permission checks pass, so a r
 
 Uploads and reports stay in memory and are never written to the database. The browser retains the calculator session until reload. The sign-in token is the only thing kept in browser storage: sessionStorage, until you sign out or close the tab. Only an explicit download saves a file. Responses use Cache-Control: no-store. No localStorage or cookies are used.
 
-Limits: one file per request, 10 MB/file, 30 worksheets, 50,000 rows, 200 columns, 100 MB expanded ZIP content, 2,000 ZIP entries and 100 MB serialized result (a 17-day, 43,240-row ZenPOS export produces about 56 MB; a one-day export about 4 MB). Password-protected files are unsupported. Only genuine Excel ZIP/OLE content is accepted. Split larger reports into batches.
+Limits: one file per request, 10 MB/file, 30 worksheets, 50,000 rows, 200 columns, 100 MB expanded ZIP content, 2,000 ZIP entries and 100 MB serialized result (a 17-day, 43,240-row ZenPOS export produces about 56 MB; a one-day export about 4 MB). Password-protected files are unsupported. Only genuine Excel ZIP/OLE content is accepted, and from an .xlsx only its XML parts are read, so another format renamed to .xlsx is refused. What fits also depends on the server's memory (see **Workbook memory**). Split larger reports into batches.
 
 ExcelJS writes Product IDs and original Payment text as literal string cells (never formula objects), keeping their values exact and inert. Other source strings beginning with formula-like characters are escaped. Imported configuration formulas are rejected.
 
@@ -614,6 +614,20 @@ Ordinary requests may be at most 100 KB. The operations below have their own lim
 | Calculate options                 | `POST /api/excel/calculate` (the `options` field)                                   | 8 MB           | Settings plus every Support entry of PS books that aren't archived; 100,000 entries are about 7 MB                            |
 
 A request over its limit is refused with a message naming what was too large and what to do, for example "This report is too large to download (over 100 MB). Split the Sales Report into shorter date ranges and calculate each one."
+
+### Workbook memory
+
+Workbooks are small as files and large in memory, so each one is processed within a budget: the API's heap limit less 64 MB for the API itself. Node sizes its heap to the container, about 400 MB for the default `API_MEMORY_LIMIT`, which leaves a budget of about 340 MB. The same limits apply to Sales Reports and imported settings workbooks (`backend/src/workbooks/`):
+
+| When             | What is counted                                                                                | Over the budget                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Reading an .xlsx | What it really expands to, chunk by chunk, plus 96 bytes per XML element (a cell is about two) | Reading stops there: split the report into shorter date ranges      |
+| Reading an .xls  | 36 times the size of the file                                                                  | Save it as .xlsx, which needs less memory, or split it              |
+| Calculate        | 1 KB per cell of the Excel report to download, or 4 times the size of the result               | Split into the number of parts given, with about how many rows each |
+
+The costs were measured with ZenPOS-shaped reports of 5,000 to 43,000 rows. Building the Excel report takes the most memory, so Calculate checks it: every report it returns can be downloaded. How many rows fit depends on how many match a configured card and how many need review.
+
+Previews, calculations, report downloads, settings imports and exports, and activity log exports run one at a time. Up to 8 more wait, for at most a minute, and their files are not read into memory until their turn. Past that the answer is 503, "The server is working on other workbooks right now. Wait a minute and try again." The place is freed when the work ends, whether it succeeded or was refused, or when the person cancels or leaves.
 
 ## Tests
 
@@ -641,7 +655,7 @@ Browser tests use isolated API/frontend ports 3100/4300 and close their servers 
 
 `npm test` also runs the checks in `shared/` and `frontend/src/`: money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
-Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules, row mapping and request size limits (with small limits: both sides of each boundary, separate upload and JSON limits, and refusals before a body is read). Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
+Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules, row mapping and request size limits (with small limits: both sides of each boundary, separate upload and JSON limits, and refusals before a body is read), and workbook memory (with a small budget and a mock reader: reading stops at the limit and releases the file, sizes declared in the ZIP are not trusted, jobs run in turn, cancelled and refused jobs free their place, and a small workbook then goes through the whole flow). Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
 
 ## Project layout
 
@@ -664,6 +678,7 @@ backend/src/auth/                   Sign-in, tokens, auth guard and permissions
 backend/src/setup.ts                First-time setup: creates the first Admin (db:setup)
 backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
 backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
+backend/src/workbooks/              Workbook memory budget, the .xlsx reader that keeps to it, and the queue for workbook jobs
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
 backend/scripts/                    Test schema preparation
 backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)

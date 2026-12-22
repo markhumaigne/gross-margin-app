@@ -26,6 +26,7 @@ Every feature also uses:
 | `backend/src/auth/` | Sign-in, tokens, the auth guard and permissions |
 | `backend/src/database/` | Prisma client, row mappers, advisory locks, the demo seed for development and tests |
 | `backend/src/requests/` | Request size limits per operation and the interceptor that reads request bodies after the auth guard (all but sign-in's) |
+| `backend/src/workbooks/` | The memory budget for workbooks, the `.xlsx` reader that keeps to it, and the queue that runs `@WorkbookJob()` routes one at a time |
 | `backend/src/` (top level) | `main.ts`, `create-app.ts`, `app.module.ts`, `env.ts`, the health check, and `setup.ts`, the first-time setup command |
 | `frontend/src/app/core/` | The shell, the sign-in and access-denied pages, auth service, guards, interceptor, API and download helpers |
 | `backend/test/`, `frontend/test/` | Test runners and helpers |
