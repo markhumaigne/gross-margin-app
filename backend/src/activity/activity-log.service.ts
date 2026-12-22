@@ -17,6 +17,7 @@ import type { Role } from '../../../shared/accounts/roles';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { escapeLike } from '../accounts/accounts.repository';
 import type { ActivityLog as ActivityRow, Prisma } from '../generated/prisma/client';
+import { answered } from '../database/answer';
 import { Db, PrismaService } from '../database/prisma.service';
 
 /** Who did something, copied into the entry as it is now. */
@@ -139,8 +140,8 @@ export class ActivityLogService {
    * Inserts entries. Pass the transaction of the change they describe, so that the change is not
    * saved when its entry cannot be.
    */
-  record(drafts: ActivityDraft | ActivityDraft[], db: Db = this.prisma): Promise<void> {
-    return recordActivity(db, drafts);
+  record(drafts: ActivityDraft | ActivityDraft[], db?: Db): Promise<void> {
+    return db ? recordActivity(db, drafts) : answered(recordActivity(this.prisma, drafts));
   }
 
   /**
@@ -190,11 +191,13 @@ export class ActivityLogService {
 
   /** Everyone who appears in the entries the viewer may see, with their most recent name. */
   async people(viewer: UserAccount): Promise<ActivityPerson[]> {
-    const groups = await this.prisma.activityLog.groupBy({
-      by: ['actorId', 'actorUsername', 'actorName'],
-      where: this.where(viewer, {}),
-      _max: { occurredAt: true },
-    });
+    const groups = await answered(
+      this.prisma.activityLog.groupBy({
+        by: ['actorId', 'actorUsername', 'actorName'],
+        where: this.where(viewer, {}),
+        _max: { occurredAt: true },
+      }),
+    );
     // One per account, whatever usernames it acted under; entries with no account by username.
     const latest = new Map<string, ActivityPerson & { at: number }>();
     for (const g of groups) {
@@ -212,16 +215,18 @@ export class ActivityLogService {
   /** Every entry matching the filter, newest first, for the Excel export. */
   async entriesForExport(viewer: UserAccount, filter: ActivityFilter): Promise<ActivityEntry[]> {
     const where = this.where(viewer, filter);
-    const total = await this.prisma.activityLog.count({ where });
+    const total = await answered(this.prisma.activityLog.count({ where }));
     if (total > MAX_EXPORT_ROWS)
       throw new HttpException(
         `The filtered list has ${total} entries; narrow the filters to ${MAX_EXPORT_ROWS} or fewer to export.`,
         400,
       );
-    const rows = await this.prisma.activityLog.findMany({
-      where,
-      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
-    });
+    const rows = await answered(
+      this.prisma.activityLog.findMany({
+        where,
+        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
     return rows.map(entryFromRow);
   }
 

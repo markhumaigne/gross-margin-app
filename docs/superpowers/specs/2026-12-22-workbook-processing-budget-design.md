@@ -52,9 +52,12 @@ These agree with the README's figures from the container: 22,000 rows work at 76
   itself it reads 64 KB. So a waiting request is read ahead and put back on its turn, while the
   waiting ones declare at most 32 MB together. One that doesn't fit (a large report download) stays
   unread, and keeps its place in line until its turn or the 60 seconds are over.
-- Work that never ends: a job is given up (503) after 2 minutes, so a database connection that
-  dropped silently doesn't keep everyone else out. Not a query timeout on the connection: after one,
-  a transaction's connection could go back to the pool without its rollback.
+- A database that stops answering: the activity log's calls outside a transaction, the only ones a
+  job waits for, end with a 503 after a minute (`backend/src/database/answer.ts`), so a connection
+  that dropped silently doesn't keep everyone else out. Two alternatives were rejected. A limit on
+  the whole job frees the place while slow work may still be running, so two jobs could be in memory.
+  A query timeout on the connection could return a transaction's connection to the pool without its
+  rollback.
 - Frontend: choosing another file cancels the upload it replaces, so it doesn't hold the only place.
 
 ## Approaches considered
