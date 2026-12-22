@@ -12,6 +12,7 @@ import {
   showInItemBankDeductions,
 } from '../../../../shared/calculator/models';
 import { ConfigService } from '../config/config.service';
+import { MEMORY_COST } from '../../workbooks/workbook-limits';
 import { ExcelService } from './excel.service';
 import { money } from '../calculation/money';
 
@@ -25,6 +26,18 @@ const unescape = (v: string) =>
 const source = (s: { file: string; sheet: string; row: number }) =>
   `${s.file} / ${s.sheet} / row ${s.row}`;
 type Column = { header: string; key: string; width?: number; format?: string };
+const REVIEW_COLUMNS: Column[] = [
+  { header: 'Product ID', key: 'productId', format: '@' },
+  { header: 'Sales Date', key: 'salesDate', format: 'dd mmm yyyy' },
+  { header: 'Branch', key: 'branch' },
+  { header: 'Invoice Number', key: 'invoice', format: '@' },
+  { header: 'Product Name', key: 'product', width: 48 },
+  { header: 'Sales Source Row', key: 'sourceRow' },
+  { header: 'Status', key: 'status' },
+  { header: 'Reason / Warning', key: 'reason', width: 100 },
+  { header: 'Source File / Worksheet', key: 'source', width: 65 },
+  { header: 'Original Source Values', key: 'original', width: 100 },
+];
 @Injectable()
 export class ExcelExportService {
   constructor(
@@ -157,7 +170,7 @@ export class ExcelExportService {
     return Buffer.from(await book.xlsx.writeBuffer());
   }
   import(file: Express.Multer.File | undefined): Configuration {
-    const { workbook } = this.excel.load(file);
+    const { workbook } = this.excel.load(file, 'settings');
     const ws = workbook.Sheets['Configuration Settings'];
     if (!ws)
       throw new BadRequestException(
@@ -318,6 +331,17 @@ export class ExcelExportService {
     return this.config.validate(c);
   }
 
+  /**
+   * About how much heap `report(result)` needs, for a result of `resultBytes` as JSON: its cells
+   * decide, or the result itself when few of its rows reach the report.
+   */
+  reportMemory(result: Calculation, resultBytes: number): number {
+    const cells =
+      result.items.filter(showInItemBankDeductions).length * ITEM_COLUMNS.length +
+      result.reviews.length * REVIEW_COLUMNS.length;
+    return Math.max(cells * MEMORY_COST.reportCell, resultBytes * MEMORY_COST.resultByte);
+  }
+
   async report(result: Calculation): Promise<Buffer> {
     const book = new ExcelJS.Workbook();
     book.creator = 'Ledger · Sales Bank Rate Calculator';
@@ -441,18 +465,7 @@ export class ExcelExportService {
     this.table(
       book,
       'Needs Review',
-      [
-        { header: 'Product ID', key: 'productId', format: '@' },
-        { header: 'Sales Date', key: 'salesDate', format: 'dd mmm yyyy' },
-        { header: 'Branch', key: 'branch' },
-        { header: 'Invoice Number', key: 'invoice', format: '@' },
-        { header: 'Product Name', key: 'product', width: 48 },
-        { header: 'Sales Source Row', key: 'sourceRow' },
-        { header: 'Status', key: 'status' },
-        { header: 'Reason / Warning', key: 'reason', width: 100 },
-        { header: 'Source File / Worksheet', key: 'source', width: 65 },
-        { header: 'Original Source Values', key: 'original', width: 100 },
-      ],
+      REVIEW_COLUMNS,
       result.reviews.map((r) => ({
         ...r,
         salesDate: date(r.salesDate),
