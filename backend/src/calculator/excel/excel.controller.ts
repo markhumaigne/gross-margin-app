@@ -121,7 +121,7 @@ export class ExcelController {
   }
   @Post('config/import')
   @WorkbookJob()
-  @WorkbookUpload('file')
+  @WorkbookUpload('file', 'settings')
   async import(@CurrentUser() actor: UserAccount, @UploadedFile() file: Express.Multer.File) {
     const fileName = file?.originalname ?? '';
     const base = this.entry(actor, 'calculator.config-imported', fileName);
