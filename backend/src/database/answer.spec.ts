@@ -4,7 +4,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { test } from '../../../shared/testing/harness';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { ActivityLogService, actorOf } from '../activity/activity-log.service';
-import { answered, DATABASE_ANSWER_MS } from './answer';
+import { answered, DATABASE_ANSWER_MS, LARGE_READ_MS } from './answer';
 import type { PrismaService } from './prisma.service';
 
 const viewer = { id: 'u-1', username: 'a', displayName: 'A', role: 'admin' } as UserAccount;
@@ -39,4 +39,21 @@ test('What a workbook job asks of the activity log ends when the database stops 
     mock.timers.reset();
     assert.ok(errors[0] instanceof ServiceUnavailableException, name);
   }
+});
+
+test('Reading the entries of a large export may take longer, but not forever', async () => {
+  const activity = new ActivityLogService({
+    activityLog: { count: async () => 90_000, findMany: () => new Promise<never>(() => undefined) },
+  } as unknown as PrismaService);
+  const errors: unknown[] = [];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  activity.entriesForExport(viewer, {}).catch((error) => errors.push(error));
+  await new Promise(setImmediate); // counted; now reading
+  mock.timers.tick(LARGE_READ_MS - 1);
+  await new Promise(setImmediate);
+  assert.equal(errors.length, 0);
+  mock.timers.tick(1);
+  await new Promise(setImmediate);
+  mock.timers.reset();
+  assert.ok(errors[0] instanceof ServiceUnavailableException);
 });

@@ -17,7 +17,7 @@ import type { Role } from '../../../shared/accounts/roles';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { escapeLike } from '../accounts/accounts.repository';
 import type { ActivityLog as ActivityRow, Prisma } from '../generated/prisma/client';
-import { answered } from '../database/answer';
+import { answered, LARGE_READ_MS } from '../database/answer';
 import { Db, PrismaService } from '../database/prisma.service';
 
 /** Who did something, copied into the entry as it is now. */
@@ -226,6 +226,7 @@ export class ActivityLogService {
         where,
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
       }),
+      LARGE_READ_MS,
     );
     return rows.map(entryFromRow);
   }
