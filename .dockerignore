@@ -21,6 +21,7 @@ docs
 e2e
 output
 sample-data
+release-reviews
 test-results
 playwright-report
 example output of Zenpos Price book

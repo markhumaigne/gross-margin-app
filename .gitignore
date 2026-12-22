@@ -12,3 +12,4 @@ playwright-report/
 !.env.example
 *.log
 backend/src/generated/
+release-reviews/
