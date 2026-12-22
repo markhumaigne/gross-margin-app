@@ -11,7 +11,7 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
 
    | Variable       | Value                                                                                      |
    | -------------- | ------------------------------------------------------------------------------------------ |
-   | `DATABASE_URL` | Transaction pooler (port 6543). Used by the running API and `db:setup`.                    |
+   | `DATABASE_URL` | Transaction pooler (port 6543). Used by the running API and `db:setup`, with the API's own role: see **Database roles**. |
    | `DIRECT_URL`   | Session pooler or direct connection (port 5432). Used by the Prisma CLI and the demo seed. |
    | `AUTH_SECRET`  | Your own random secret of at least 32 characters, used to sign sign-in tokens.             |
 
@@ -22,6 +22,11 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
    ```powershell
    npm install
    npm run db:deploy -w backend
+   ```
+
+   Now give the API's role its password and put it in `DATABASE_URL` (**Database roles**, below). Then:
+
+   ```powershell
    npm run db:setup -w backend -- --username <username> --name "<full name>"
    ```
 
@@ -36,6 +41,56 @@ The API needs a PostgreSQL database. These steps use a Supabase project; the app
 
    Then sign in and set up the other accounts (see **Accounts and access**). For development with sample data, run `npm run db:seed:demo -w backend` on an empty database instead (see **Demo accounts for development and tests**).
 
+### Database roles
+
+The API and the migrations sign in as different roles, so the API can only do what its queries need:
+
+| Role                                                 | Used by                                | Access                                                                       |
+| ---------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
+| `gross_margin_api`                                   | The API and `db:setup` (`DATABASE_URL`) | Only what is listed in `backend/src/database/access-model.ts`                |
+| `postgres`                                           | Migrations (`DIRECT_URL`)              | Owns the tables                                                              |
+| `anon`, `authenticated`, `service_role`, `authenticator` | Supabase's Data API, which the app doesn't use | None                                                              |
+
+For example, the API can't delete accounts, change activity log entries or the retention setting, alter tables, or read the migration history. Every table keeps row level security on, with a policy for `gross_margin_api` only.
+
+**Give the API its login, once per database.** The migration `20261222000000_api_role` creates the role without a password, so nothing changes until you do this:
+
+1. Make a password with letters and digits only, for example with `openssl rand -hex 24`.
+2. Open `psql` as the migrations' role. On the server, in `deploy/`:
+
+   ```bash
+   set -a; . ./.env; set +a
+   docker run --rm -it -e DIRECT_URL postgres:17-alpine sh -c 'psql "$DIRECT_URL"'
+   ```
+
+3. In `psql`, type the password at the prompt, then allow the role to sign in:
+
+   ```text
+   \password gross_margin_api
+   ALTER ROLE gross_margin_api LOGIN;
+   ```
+
+   Don't write the password in an `ALTER ROLE` statement or in the SQL Editor: it can end up in the database's log. `\password` sends only a hash.
+
+4. In `DATABASE_URL`, replace the user `postgres.<project-ref>` with `gross_margin_api.<project-ref>` and use the new password. Leave `DIRECT_URL` as it is.
+5. Restart the API (`docker compose up -d` in `deploy/`), sign in to the site and run the check below.
+
+To go back, restore the old `DATABASE_URL` and restart the API.
+
+**Check the access.** Run this after each change to the database's roles or tables, and for every review:
+
+```powershell
+npm run db:access -w backend
+# On the server, in deploy/: docker compose exec api node dist/backend/src/access-check.js
+```
+
+It compares the grants, table ownership, row level security, policies and sign-ins with the access model. It reads only the database's catalogs, in a read-only transaction. The exit code is 0 when nothing differs.
+
+- **Differences** need fixing, or an exception the database owner approves.
+- **Platform access** is what superusers and Supabase's own service roles have. The app can't change it, so the database owner approves it as an exception.
+
+**Record the review privately,** not in the repository or an issue: the report, the review date, the reviewer, and each approved exception with its reason, owner and next review date.
+
 ### Test database
 
 Tests that touch the database use a separate `test` schema in the same Supabase project, never the real `public` schema. Add to `backend/.env`:
@@ -45,7 +100,7 @@ Tests that touch the database use a separate `test` schema in the same Supabase 
 | `TEST_DATABASE_URL` | `DATABASE_URL` with `schema=test` added (`?pgbouncer=true&schema=test` on 6543) |
 | `TEST_DIRECT_URL`   | `DIRECT_URL` with `schema=test` added (`?schema=test` on 5432)                  |
 
-`npm run test:db -w backend` and `npm run test:e2e` create and migrate that schema with `db:test:prepare`, then reset and seed it before running. Both refuse to run when the URLs are missing, differ in schema, equal the real URLs or use the `public` schema. Do not run them at the same time.
+`npm run test:db -w backend` and `npm run test:e2e` create and migrate that schema with `db:test:prepare`, then reset and seed it before running. Both refuse to run when the URLs are missing, differ in schema, equal the real URLs or use the `public` schema. Do not run them at the same time. They empty the tables with `TEST_DIRECT_URL` and run the API with `TEST_DATABASE_URL`, so with the API's role in it they also check that the role has the access it needs. Roles belong to the whole project: preparing the test schema creates `gross_margin_api` if it isn't there yet, without a login.
 
 ### Changing the database later
 
@@ -60,7 +115,7 @@ Save the output as `backend/prisma/migrations/<timestamp>_<name>/migration.sql` 
 
 Safety steps for every change:
 
-- Every new table's migration must `ENABLE ROW LEVEL SECURITY` (Supabase exposes the `public` schema through its Data API).
+- Every new table's migration must `ENABLE ROW LEVEL SECURITY` (Supabase exposes the `public` schema through its Data API), grant `gross_margin_api` what the API needs and add its policy. List the same access in `backend/src/database/access-model.ts`; `npm test` fails when the two, or the API's queries, disagree.
 - Apply and test a new migration on the test schema first (`npm run test:db -w backend` runs `db:test:prepare`) before `npm run db:deploy -w backend` on the real database.
 - When generating SQL with `prisma migrate diff`, delete any `DROP INDEX` lines Prisma proposes for the four hand-written indexes (`users_username_lower_key`, `users_one_accounting_head_key`, `price_books_name_lower_key`, `price_book_entries_book_product_key`) and for the CHECK constraints, and any `DROP TRIGGER` or `DROP FUNCTION` lines for the activity log's `activity_log_guard`.
 - Never edit a migration that has already been applied; add a new one.
@@ -130,7 +185,9 @@ On the server (Docker with Compose v2):
 
    `migrate` should show `Exited (0)` and `api` `healthy`. Then `https://<domain>/api/health` returns `{"status":"ok"}`.
 
-4. Create the first Admin, once, when the database has no accounts yet:
+4. On a new database, give the API's role its password (**Database roles**). `migrate` has just created the role.
+
+5. Create the first Admin, once, when the database has no accounts yet:
 
    ```bash
    docker compose exec api node dist/backend/src/setup.js --username <username> --name "<full name>"
@@ -662,6 +719,7 @@ shared/common/                      Money, dates and the Result type
 shared/testing/                     The test harness and the loader that finds *.spec.ts files
 backend/src/auth/                   Sign-in, tokens, auth guard and permissions
 backend/src/setup.ts                First-time setup: creates the first Admin (db:setup)
+backend/src/access-check.ts         Compares the database's roles and grants with the access model (db:access)
 backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
 backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
