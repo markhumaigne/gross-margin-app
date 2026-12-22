@@ -38,6 +38,8 @@ of them.
 - **`.github/workflows/deploy.yml`:** `sbom: true` for the three images. The stages that install
   operating system packages are built without the cache, so a release has the current ones.
 - **`Dockerfile`:** the web image installs Alpine's fixes published since its base image was built.
+  The API and migration images no longer contain npm, Yarn and Corepack, which come with the Node
+  image, bring packages of their own that `npm audit` doesn't see, and aren't used after the build.
 - **`package.json` `overrides`:** newer versions of packages that another package holds back.
 - **`backend/scripts/release-review.ts`** (`npm run release:review`): reads the lists of the three
   images for the checked-out commit and runs `npm audit`, then saves the folder.

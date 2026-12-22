@@ -5,6 +5,9 @@
 #   web      nginx: the Angular build, with /api forwarded to the API
 
 ARG NODE_IMAGE=node:24-bookworm-slim
+# The base image's package managers, with packages of their own. The two Node images that are
+# deployed don't use them once they are built, so they are removed there.
+ARG PACKAGE_MANAGERS="/usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*"
 
 # ---- API ----
 
@@ -19,9 +22,12 @@ COPY backend/prisma backend/prisma
 RUN npm ci -w backend --no-audit --no-fund
 
 FROM api-deps AS migrate
+ARG PACKAGE_MANAGERS
+RUN rm -rf $PACKAGE_MANAGERS
 USER node
 WORKDIR /app/backend
-CMD ["npm", "run", "db:deploy"]
+# As "npm run db:deploy", without npm.
+CMD ["../node_modules/.bin/prisma", "migrate", "deploy"]
 
 FROM api-deps AS api-build
 COPY shared shared
@@ -29,6 +35,7 @@ COPY backend backend
 RUN npm run build -w backend
 
 FROM ${NODE_IMAGE} AS api
+ARG PACKAGE_MANAGERS
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -37,7 +44,8 @@ COPY frontend/package.json frontend/
 # The Prisma client is compiled into dist, so the Prisma CLI is not needed here. It and TypeScript
 # are optional peers of @prisma/client as well as dev dependencies, so only --omit=optional keeps
 # them (and what they pull in) out of the image.
-RUN npm ci -w backend --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund && npm cache clean --force
+RUN npm ci -w backend --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund \
+  && npm cache clean --force && rm -rf $PACKAGE_MANAGERS
 COPY --from=api-build /app/backend/dist backend/dist
 USER node
 WORKDIR /app/backend
