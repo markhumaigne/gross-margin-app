@@ -34,6 +34,18 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60000,
     },
+    // The same API with small limits, for calculator/workbook-limits.spec.ts.
+    {
+      command: 'npm run start:limited -w backend',
+      url: 'http://127.0.0.1:3101/api/health',
+      env: {
+        PORT: '3101',
+        DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
+        AUTH_SECRET: process.env.AUTH_SECRET ?? '',
+      },
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
     {
       command:
         'npm exec -w frontend -- ng serve --host 127.0.0.1 --port 4300 --proxy-config proxy.e2e.json',
