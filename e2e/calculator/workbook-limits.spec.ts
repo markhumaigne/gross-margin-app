@@ -169,10 +169,14 @@ test('A download that is cut off saves no file, and works when tried again', asy
       [on.exportSettings, '**/api/config/export', /^Bank_Rate_Configuration\.xlsx$/],
     ] as const) {
       saved.length = 0;
-      await page.route(path, (route) => route.continue({ url: `http://127.0.0.1:${port}/` }));
-      const answered = page.waitForResponse((r) => r.url().endsWith(path.slice(2)));
+      // From here on the page's events carry the stand-in's address.
+      const standIn = `http://127.0.0.1:${port}${path.slice(2)}`;
+      await page.route(path, (route) => route.continue({ url: standIn }));
+      const answered = page.waitForResponse(standIn);
+      const cutOff = page.waitForEvent('requestfailed', (r) => r.url() === standIn);
       await button.click();
       expect((await answered).status(), 'the start of the file arrives').toBe(201);
+      await cutOff;
       await expect(on.alert).toBeVisible();
       await expect(button).toBeEnabled();
       expect(saved).toEqual([]);
