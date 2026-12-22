@@ -651,11 +651,28 @@ $env:SAMPLE_SALES="C:/Users/Daveee/Downloads/Sales Report.xlsx"
 npm run test:e2e
 ```
 
-Browser tests use isolated API/frontend ports 3100/4300 and close their servers after completion. The API they start uses `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, staying signed in after a refresh, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, lock, archive, restore and delete, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
+Browser tests use isolated API/frontend ports 3100/4300, and a second API with small limits on 3101, and close their servers after completion. The APIs they start use `TEST_DATABASE_URL`, and the suite resets and seeds the test schema first, so the real `public` data is never touched. Each test signs in with a development account first. They exercise worksheet selection, manual mappings, all 21 columns, search/sort, editable rates, Excel configuration import/export, download and mobile layout, plus role access and guards, staying signed in after a refresh, Accounting Head and Product Head transfers, account management, the Product Head's staff accounts (access, rename, password reset, resign) and price book access limits in the screens and the API, price book create/edit/duplicate/activate, lock, archive, restore and delete, manual product entry and validation, Price IDs, ZenPOS price book import, Support entry, and the calculator product, price-book and Support sections. Real-data screenshots, traces and videos are disabled. Screenshots contain only empty or synthetic test data.
 
 `npm test` also runs the checks in `shared/` and `frontend/src/`: money and percentage rounding, role permissions, the single Accounting Head and Product Head rules, who may manage which accounts, resigned accounts, price book access rules, price calculations and validation, price book operations, ZenPOS price book parsing and re-import merging, Support and margin-on-cost math, sales export parsing and gross margin aggregation, Price ID matching and Support in the calculator, and the demo samples.
 
-Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules, row mapping and request size limits (with small limits: both sides of each boundary, separate upload and JSON limits, and refusals before a body is read), and workbook memory (with a small budget and a mock reader: reading stops at the limit and releases the file, sizes declared in the ZIP are not trusted, jobs run in turn, cancelled and refused jobs free their place, and a small workbook then goes through the whole flow). Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
+Backend unit tests (`npm test`, no database) also cover accounts, sign-in and permissions, pricing rules, row mapping and request size limits (with small limits: both sides of each boundary, separate upload and JSON limits, and refusals before a body is read), and workbook memory (with a small budget and a mock reader: reading stops at the limit and releases the file, sizes declared in the ZIP are not trusted, jobs run in turn, cancelled and refused jobs free their place, and a small workbook then goes through the whole flow). `workbook-flow.spec.ts` runs the whole flow over HTTP for every import path (see **Release checklist**). Backend calculation tests cover BDO/BPI calculations, individual products, duplicate IDs/invoices, cash, splits, multiple banks, unknown/promotional methods, missing cost/IDs, discounts, unit/line cost, subsidies, rounding, date/source-row preservation, numeric zero masks, .xls, exact export columns, formula safety, signed download validation and skipping POS export footer rows.
+
+### Release checklist
+
+Excel imports and exports, from upload to download and back. Use synthetic workbooks only.
+
+1. `npm test` passes. It also runs on every pull request, and before every deploy. With small limits (`backend/test/reduced-limits.ts`), `backend/src/workbooks/workbook-flow.spec.ts` checks:
+
+   | Path                        | Round trip                                   | Over a limit, then a valid workbook                     | Cancelled, then a valid workbook |
+   | --------------------------- | -------------------------------------------- | ------------------------------------------------------- | -------------------------------- |
+   | Sales Report: preview       | .xlsx and .xls                               | File size, contents, .xls contents                      | Uploading, processing            |
+   | Sales Report: calculate     | .xlsx and .xls                               | File size, contents, options, report too large to build | Uploading, processing            |
+   | Settings: import            | .xlsx and .xls, and from a downloaded report | File size, contents, .xls contents                      | Uploading, processing            |
+   | Settings: export            | Imported back                                | Request size                                            | Sending, processing              |
+   | Calculated report: download | Settings imported back                       | Request size                                            | Sending, processing              |
+
+2. `npm run test:e2e` passes. It needs the test database, so it doesn't run on pull requests: run it before merging a change to imports, exports or limits. `e2e/calculator/workbook-limits.spec.ts` checks the messages a person sees over a limit, that a valid workbook then works without a restart, and that a download that is cut off saves no file.
+3. After the deploy, sign in to the site and take one synthetic Sales Report through preview, Calculate, download and **Import Excel**. If a limit or `API_MEMORY_LIMIT` changed, use one near the largest that should fit.
 
 ## Project layout
 
@@ -681,7 +698,7 @@ backend/src/requests/               Request size limits and where request bodies
 backend/src/workbooks/              Workbook memory budget, the .xlsx reader that keeps to it, and the queue for workbook jobs
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
 backend/scripts/                    Test schema preparation
-backend/test/                       Test runners and helpers, and the real Sales Report check (test:sample)
+backend/test/                       Test runners and helpers, the reduced limits and the API that uses them, and the real Sales Report check (test:sample)
 frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
 frontend/test/                      Test runner for the shared/ and frontend/src checks (ts-node)
 e2e/                                Playwright fixtures and helpers
