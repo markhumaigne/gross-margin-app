@@ -10,7 +10,8 @@ config({ path: 'backend/.env', quiet: true });
 export const test = base.extend<{ resetDatabase: void }, { testDb: PrismaClient }>({
   testDb: [
     async ({}, use) => {
-      const db = createPrismaClient(testDatabase().databaseUrl);
+      // Signs in like the migrations do: the API's own role may not empty the tables.
+      const db = createPrismaClient(testDatabase().directUrl);
       await use(db);
       await db.$disconnect();
     },

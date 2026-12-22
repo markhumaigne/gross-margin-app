@@ -4,7 +4,7 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { Client } from 'pg';
 import { test } from '../../../shared/testing/harness';
-import { freshDb } from '../../test/db-helpers';
+import { freshDb, ownerDb } from '../../test/db-helpers';
 import { dateValue, isoDate } from './mappers';
 import { seedIfEmpty } from './seed';
 import { TEST_DB } from '../../test/db-settings';
@@ -131,7 +131,8 @@ test('deleting a price book or an account removes its grants', async () => {
       (await db.priceBookGrant.findMany({ where: { userId: 'x-1' } })).map((g) => g.priceBookId),
       ['PL000030'],
     );
-    await db.user.delete({ where: { id: 'x-1' } });
+    // Not something the API can do: it keeps every account.
+    await ownerDb().user.delete({ where: { id: 'x-1' } });
     assert.equal(await db.priceBookGrant.count({ where: { userId: 'x-1' } }), 0);
     assert.equal(await db.priceTypeGrant.count({ where: { userId: 'x-1' } }), 0);
   } finally {

@@ -11,6 +11,7 @@
     "test:sample": "ts-node --project tsconfig.json test/sample.ts",
     "db:deploy": "prisma migrate deploy",
     "db:setup": "ts-node --project tsconfig.json src/setup.ts",
+    "db:access": "ts-node --project tsconfig.json src/access-check.ts",
     "db:seed:demo": "ts-node --project tsconfig.json prisma/demo-seed.ts",
     "db:test:prepare": "ts-node --project tsconfig.json scripts/test-db.ts",
     "test:db": "npm run db:test:prepare && ts-node --project tsconfig.json test/db.ts"
