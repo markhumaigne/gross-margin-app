@@ -58,8 +58,7 @@ export class RequestBodyInterceptor implements NestInterceptor {
       storage: memoryStorage(),
       limits: {
         fileSize: limits.workbook,
-        // busboy refuses a field that reaches fieldSize; multer allows for that on fileSize only.
-        fieldSize: limits.calculateOptions + 1,
+        fieldSize: limits.calculateOptions,
         files: 1,
         fields: 8,
       },

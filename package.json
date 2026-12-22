@@ -12,7 +12,8 @@
     "test": "npm run test -w backend && npm run test -w frontend",
     "test:e2e": "playwright test",
     "test:sample": "npm run test:sample -w backend --",
-    "format": "prettier --write frontend/src backend/src backend/test shared e2e playwright.config.ts"
+    "release:review": "npm run release:review -w backend",
+    "format": "prettier --write frontend/src backend/src backend/scripts backend/test shared e2e playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",
@@ -22,5 +23,23 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "overrides": {
+    "@angular/build": {
+      "semver": "^7.8.6"
+    },
+    "@angular/cli": {
+      "semver": "^7.8.6"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.6"
+    },
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    },
+    "prisma": {
+      "mysql2": "^3.27.0"
+    }
   }
 }
