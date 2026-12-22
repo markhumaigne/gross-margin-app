@@ -54,7 +54,8 @@ import { WORKBOOK_LIMITS, WorkbookLimits } from './workbooks/workbook-limits';
     WorkbookJobs,
     { provide: APP_GUARD, useClass: AuthGuard },
     // Interceptors run after the guard, in this order: a workbook job waits for its turn, and only
-    // then is a request's body read. So refused and waiting requests are never in memory.
+    // then is a request's body parsed. So refused requests are never in memory, and waiting ones
+    // only up to `waitingBytes` together.
     { provide: APP_INTERCEPTOR, useClass: WorkbookJobInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestBodyInterceptor },
   ],

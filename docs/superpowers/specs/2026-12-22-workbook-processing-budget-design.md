@@ -46,8 +46,15 @@ These agree with the README's figures from the container: 22,000 rows work at 76
 - Calculate refuses (413) a result whose Excel report would not fit, with the number of parts. It
   checks the cells before writing the result out as JSON, which takes memory too.
 - `workbook-jobs.ts`: `@WorkbookJob()` routes run one at a time; 8 may wait, for up to 60 seconds,
-  then 503. The interceptor runs before the one that reads bodies, so a waiting upload isn't in
-  memory. A place is held until the work has ended and its response is sent or the client is gone.
+  then 503. The interceptor runs before the one that parses bodies, so a waiting upload isn't
+  processed yet. A place is held until the work has ended and its response is sent or the client is gone.
+- Leaving while in line: Node notices that a client has left only once it has read all it sent, and by
+  itself it reads 64 KB. So a waiting request is read ahead and put back on its turn, while the
+  waiting ones declare at most 32 MB together. One that doesn't fit (a large report download) stays
+  unread, and keeps its place in line until its turn or the 60 seconds are over.
+- Work that never ends: a job is given up (503) after 2 minutes, so a database connection that
+  dropped silently doesn't keep everyone else out. Not a query timeout on the connection: after one,
+  a transaction's connection could go back to the pool without its rollback.
 - Frontend: choosing another file cancels the upload it replaces, so it doesn't hold the only place.
 
 ## Approaches considered

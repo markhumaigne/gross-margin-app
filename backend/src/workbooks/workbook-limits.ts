@@ -34,6 +34,10 @@ export interface WorkbookLimits {
   waitingJobs: number;
   /** The longest a job waits for its turn, in milliseconds. */
   waitMs: number;
+  /** What waiting requests may keep in memory together, in bytes, outside the heap. */
+  waitingBytes: number;
+  /** The longest a job may hold its place, in milliseconds. */
+  jobMs: number;
 }
 
 /**
@@ -48,6 +52,9 @@ export function workbookLimitsFor(heapLimit: number): WorkbookLimits {
     jobs: 1,
     waitingJobs: 8,
     waitMs: 60_000,
+    waitingBytes: 32 * MB,
+    // Far longer than the largest report takes: only a job that is stuck gets there.
+    jobMs: 120_000,
   };
 }
 

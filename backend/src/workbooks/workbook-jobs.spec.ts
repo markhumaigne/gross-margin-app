@@ -1,20 +1,21 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { HttpException } from '@nestjs/common';
 import request from 'supertest';
 import { test } from '../../../shared/testing/harness';
 import type { Sale } from '../../../shared/calculator/models';
 import { authorize, captureActivity, reportFixture, sale, workbook } from '../../test/helpers';
 import { AccountsRepository } from '../accounts/accounts.repository';
+import { ActivityLogService } from '../activity/activity-log.service';
 import { CalculationService } from '../calculator/calculation/calculation.service';
 import { ConfigService } from '../calculator/config/config.service';
 import { ExcelExportService } from '../calculator/excel/excel-export.service';
 import { ExcelService } from '../calculator/excel/excel.service';
 import { createApplication } from '../create-app';
 import { DEFAULT_REQUEST_LIMITS } from '../requests/request-limits';
-import { SERVER_BUSY, WorkbookJobs } from './workbook-jobs';
+import { JOB_TOO_LONG, SERVER_BUSY, WorkbookJobs } from './workbook-jobs';
 import {
   MEMORY_COST,
   tooMuchDataMessage,
@@ -148,8 +149,8 @@ test('A request without a session is refused without taking a place', () =>
     await preview(app, authorize(app)).expect(201);
   }));
 
-/** Starts an upload that never finishes; destroy it to cancel. */
-function unfinishedUpload(app: App, auth: string) {
+/** Starts an upload that sends `sent` bytes and never finishes; destroy it to cancel. */
+function unfinishedUpload(app: App, auth: string, sent = 0) {
   const { port } = app.getHttpServer().address() as AddressInfo;
   const upload = httpRequest({
     port,
@@ -164,6 +165,7 @@ function unfinishedUpload(app: App, auth: string) {
   });
   upload.on('error', () => undefined);
   upload.write('--b\r\nContent-Disposition: form-data; name="file"; filename="a.xlsx"\r\n\r\nPK');
+  if (sent) upload.write(Buffer.alloc(sent));
   return upload;
 }
 
@@ -198,6 +200,96 @@ test('A cancelled upload gives its place back', () =>
     upload.destroy();
     await pause(50);
     await preview(app, auth).expect(201);
+  }));
+
+test('An upload cancelled while waiting frees its place in line, however much of it was sent', () =>
+  withApp({ jobs: 1, waitingJobs: 1 }, async (app) => {
+    const auth = authorize(app);
+    const holder = unfinishedUpload(app, auth);
+    await pause(50);
+    const waiting = unfinishedUpload(app, auth, 500_000);
+    await pause(100);
+    waiting.destroy();
+    await pause(100);
+    const next = preview(app, auth).then((r) => r);
+    await pause(50);
+    holder.destroy();
+    assert.equal((await next).status, 201);
+  }));
+
+test('What was sent while waiting reaches the job unchanged', () =>
+  withApp({ jobs: 1, waitingJobs: 2 }, async (app) => {
+    const auth = authorize(app);
+    const file = workbook({
+      Sales: [
+        ['Product ID', 'Qty', 'Price', 'Payment'],
+        ...Array.from({ length: 5000 }, (_, i) => ['SKU ' + i, i, i * 2, 'Cash ' + i]),
+      ],
+    });
+    assert.ok(file.length > 300_000, `${file.length} bytes is more than Node reads by itself`);
+    const settings = new ConfigService().defaults();
+    const exportSettings = () =>
+      request(app.getHttpServer())
+        .post('/api/config/export')
+        .set('Authorization', auth)
+        .set('Content-Type', 'application/json')
+        .send(' '.repeat(300_000) + JSON.stringify(settings))
+        .then((r) => r);
+    const direct = await preview(app, auth, file).expect(201);
+
+    const holder = unfinishedUpload(app, auth);
+    await pause(50);
+    const waiting = preview(app, auth, file).then((r) => r);
+    const exporting = exportSettings();
+    await pause(200);
+    holder.destroy();
+    assert.deepEqual((await waiting).body, direct.body);
+    assert.equal((await exporting).status, 201);
+  }));
+
+test('Waiting uploads are read ahead only within the memory they share', () =>
+  withApp({ jobs: 1, waitingJobs: 3, waitingBytes: 1_500_000 }, async (app) => {
+    const auth = authorize(app);
+    const sockets: Socket[] = [];
+    app.getHttpServer().on('request', (r: { socket: Socket }) => sockets.push(r.socket));
+    const uploads = [unfinishedUpload(app, auth)];
+    const wait = async () => {
+      uploads.push(unfinishedUpload(app, auth, 900_000));
+      await pause(150);
+      return sockets.at(-1)!.bytesRead > 900_000;
+    };
+    try {
+      await pause(50);
+      // Each declares 1,000,000 bytes, so only one at a time fits.
+      assert.equal(await wait(), true, 'the first is read');
+      assert.equal(await wait(), false, 'the second would not fit');
+      uploads[1].destroy();
+      await pause(50);
+      assert.equal(await wait(), true, 'there is room again once the first has left');
+    } finally {
+      uploads.forEach((upload) => upload.destroy());
+    }
+  }));
+
+test('A job that never ends is given up, and the next workbook gets its place', () =>
+  withApp({ jobs: 1, waitingJobs: 0, jobMs: 1000 }, async (app) => {
+    const auth = authorize(app);
+    const activity = app.get(ActivityLogService);
+    const record = activity.record;
+    const database = gate();
+    activity.record = () => database.opened; // a connection that dropped silently
+    try {
+      const stuck = await Promise.race([
+        preview(app, auth).then((r) => r),
+        pause(3000).then(() => undefined),
+      ]);
+      assert.ok(stuck, 'the person gets an answer');
+      assert.deepEqual([stuck.status, stuck.body.message], [503, JOB_TOO_LONG]);
+      activity.record = record;
+      await preview(app, auth).expect(201);
+    } finally {
+      database.open();
+    }
   }));
 
 test('After a refusal, a small workbook still previews, calculates, downloads and imports', () =>
