@@ -91,7 +91,7 @@ For example, Support on PS price books involves:
 | Browser | `e2e/<feature>/<topic>.spec.ts` | `npm run test:e2e` |
 
 - The runners find check files on their own, so a new check needs no registering:
-  - `backend/test/unit.ts` loads `backend/src/**/*.spec.ts`;
+  - `backend/test/unit.ts` loads `*.spec.ts` in `backend/src/` and `backend/scripts/`;
   - `backend/test/db.ts` loads the `*.db.spec.ts` files;
   - `frontend/test/run.ts` loads `shared/**/*.spec.ts` and `frontend/src/**/*.spec.ts`.
 - Write a check with `test(name, fn)` from `shared/testing/harness.ts`. `expectOk` and `expectFail` unwrap a `Result`.

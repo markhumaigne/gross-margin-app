@@ -1,0 +1,21 @@
+# The monthly reminder to review updates (README, "Security review of a release"). It opens at most
+# one pull request for npm and one for the workflow's actions. Major versions are left to a person.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
