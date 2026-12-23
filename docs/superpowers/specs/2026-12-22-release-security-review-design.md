@@ -35,18 +35,22 @@ of them.
 
 ## Design
 
-- **`.github/workflows/deploy.yml`:** `sbom: true` for the three images. The stages that install
-  operating system packages are built without the cache, so a release has the current ones.
-- **`Dockerfile`:** the web image installs Alpine's fixes published since its base image was built.
-  The API and migration images no longer contain npm, Yarn and Corepack, which come with the Node
-  image, bring packages of their own that `npm audit` doesn't see, and aren't used after the build.
+- **`.github/workflows/deploy.yml`:** `sbom: true` for the three images. The deployed stages
+  are built without the cache, so a release has the current operating system packages.
+- **`Dockerfile`:** each image installs the Debian or Alpine fixes published since its base image was
+  built. The API and migration images no longer contain npm, Yarn and Corepack, which come with the
+  Node image, bring packages of their own that `npm audit` doesn't see, and aren't used after the
+  build.
 - **`package.json` `overrides`:** newer versions of packages that another package holds back.
 - **`backend/scripts/release-review.ts`** (`npm run release:review`): reads the lists of the three
-  images for the checked-out commit and runs `npm audit`, then saves the folder.
+  images for the checked-out commit and runs `npm audit`, then saves the folder. Its name has the
+  time, and an existing folder is never written to, so a second review keeps the first's decisions.
 - **`backend/scripts/release-inventory.ts`:** the inventory and the advisory table, without I/O.
-  "Build and test" is what the lockfile marks as development only. "Shipped in" comes from the
-  images, so a build tool inside an image shows. The web app is compiled into a few files, so for it
-  the list has the frontend's dependencies: the most it can contain.
+  "Build and test" is what the lockfile marks as development only, or as development and otherwise
+  optional (`devOptional`, such as the Prisma CLI). An advisory lists only the installed versions in
+  its range. "Shipped in" comes from the images, so a build tool inside an image shows. The web app
+  is compiled into a few files, so for it the list has the frontend's dependencies: the most it can
+  contain.
 - **`.github/dependabot.yml`:** the monthly reminder.
 
 ## Limits
