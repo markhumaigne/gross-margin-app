@@ -5,6 +5,7 @@
 #   RELEASE         the release's full commit on main
 #   REGISTRY_USER   who ran the workflow
 #   REGISTRY_TOKEN  the run's token: it can only read the images, and only while the run lasts
+#   DEPLOY_WAIT     how many seconds to wait for a deploy that is still running (600)
 # Without a token it pulls without signing in, which works while the images are public.
 set -euo pipefail
 
@@ -21,6 +22,14 @@ main() {
   [[ "${RELEASE:-}" =~ ^[0-9a-f]{40}$ ]] || fail 'RELEASE must be the full commit of a release (40 characters).'
   cd "$DEPLOY_PATH"
   if [ ! -f compose.yaml ] && [ -f deploy/compose.yaml ]; then cd deploy; fi
+
+  # One deploy at a time. Cancelling a run on GitHub doesn't stop what it started here, and the
+  # commands below hold the lock too, so it is free only when all of them have ended.
+  exec 9>"$(git rev-parse --git-dir)/deploy.lock"
+  if ! flock --nonblock 9; then
+    echo 'Waiting for the deploy that is still running on the server.'
+    flock --timeout "${DEPLOY_WAIT:-600}" 9 || fail 'Another deploy is still running. Nothing was changed.'
+  fi
 
   local branch upstream name image digests=()
   branch=$(git symbolic-ref --short HEAD)
@@ -53,18 +62,26 @@ main() {
 
   # Migrations run first and the web container waits for a healthy API, so this fails if either does.
   # Nothing is built here: the server is small, and the images were built on GitHub.
-  docker compose up -d --no-build
+  if ! docker compose up -d --no-build; then
+    # Prisma then refuses every release, the earlier one included. Its log names the database's
+    # address and this output is public, so it isn't shown here.
+    if [[ "$(docker compose logs migrate 2>&1)" =~ P30(09|18) ]]; then
+      echo 'A migration failed, which stops every release. See "If a migration failed" in the README.' >&2
+    fi
+    exit 1
+  fi
   docker compose ps
 
-  # Only releases that started: the line before the last different one is the release to go back to.
-  # Git ignores *.log, so this file stays on the server.
+  # Only releases that started. The one before a commit's first line is the one to go back to from
+  # that commit. Git ignores *.log, so this file stays on the server.
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $RELEASE ${digests[*]} by=${REGISTRY_USER:-$(id -un)}" >>releases.log
 
   # Removes this app's replaced images only; other services' images are left alone. The registry
   # keeps every release, so going back pulls the earlier images again.
   for image in $(docker image ls --filter "label=org.opencontainers.image.source=$SOURCE" --format '{{.Repository}}:{{.Tag}}'); do
     if [[ "$image" =~ ^$IMAGES-(migrate|api|web):[0-9a-f]{40}$ && "$image" != *":$RELEASE" ]]; then
-      docker image rm "$image" >/dev/null
+      # A container that someone started by hand can still use it. The release itself is fine.
+      docker image rm "$image" >/dev/null || echo "Kept $image: it could not be removed."
     fi
   done
   docker image prune -f --filter "label=org.opencontainers.image.source=$SOURCE"

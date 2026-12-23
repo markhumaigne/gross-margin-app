@@ -233,6 +233,19 @@ test('A release check knows the release to go back to', () => {
   assert.match(review(back).differences.join(), /The last release the server recorded is b/);
 });
 
+test('After going back, the release to go back to is the one before, not the one that was removed', () => {
+  const BAD = 'c'.repeat(40);
+  const log = (...commits: string[]) => ({
+    ...parseSnapshot(server()),
+    releases: commits.map((commit, i) => ({ at: `2027-01-0${i + 1}`, commit, digests: {} })),
+  });
+  assert.equal(previousRelease(log(EARLIER, RELEASE, BAD, RELEASE), RELEASE)?.commit, EARLIER);
+  // Nothing ran before it that is known to work.
+  assert.equal(previousRelease(log(RELEASE, BAD, RELEASE), RELEASE), undefined);
+  // The next release goes back to the one that ran just before it.
+  assert.equal(previousRelease(log(EARLIER, BAD, EARLIER, RELEASE), RELEASE)?.commit, EARLIER);
+});
+
 test('A release check refuses an incomplete snapshot, and its report says what it found', () => {
   assert.throws(() => parseSnapshot(server().replace(/\nend$/, '')), /not complete/);
   const snapshot = parseSnapshot(server({ api: { user: '' } }));
@@ -264,6 +277,8 @@ test('The approved components match deploy/compose.yaml, and the snapshot prints
   assert.ok(compose.includes(`\${API_MEMORY_LIMIT:-${DEFAULT_MEMORY_LIMIT}}`));
 
   const snapshot = file('release-snapshot.sh');
+  // Every recorded release: the first time one was deployed says which came before it.
+  assert.match(snapshot, /sed 's\/\^\/release \/' releases\.log/);
   // Docker prints whole variables with these, and compose fills the values in.
   assert.doesNotMatch(snapshot, /json \.Config\.Env|json \.Config\}|json \.}|config --format/);
   assert.deepEqual(
@@ -273,4 +288,13 @@ test('The approved components match deploy/compose.yaml, and the snapshot prints
       .filter((command) => !['config', 'ps', 'inspect', 'image', 'logs'].includes(command ?? '')),
     [],
   );
+});
+
+test('A commit is built and pushed once, so its tag always has the images that ran', () => {
+  const workflow = readFileSync(join(__dirname, '../../.github/workflows/deploy.yml'), 'utf8');
+  const builds = workflow.split(/^ {6}- /m).filter((s) => s.includes('docker/build-push-action'));
+  assert.equal(builds.length, NAMES.length);
+  for (const step of builds)
+    assert.match(step, /^ {8}if: steps\.released\.outputs\.already != 'true'$/m);
+  assert.match(workflow, /^ {8}id: released$/m);
 });

@@ -258,7 +258,7 @@ Every deploy restarts the API. The site is unavailable for up to a minute, and a
 
 After the first automatic deploy, remove the images the server built before: `docker image rm gross-margin-app/migrate gross-margin-app/api gross-margin-app/web`.
 
-**Deploy again** without a new merge: Actions → **Test and deploy** → **Run workflow** on `main`.
+**Deploy again** without a new merge: Actions → **Test and deploy** → **Run workflow** on `main`. Each commit is built once, so this deploys the same images again. For new ones with the current base images, merge an empty commit (**Security review of a release**, step 4).
 
 ### Going back to an earlier release
 
@@ -266,10 +266,20 @@ This puts an earlier release's own images back, with its `compose.yaml`. Nothing
 
 **Rollback owner:** [markhumaigne](https://github.com/markhumaigne), who owns the repository and the server. The owner decides to go back, does it, and checks the result.
 
-1. Find the release: `tail deploy/releases.log` on the server lists the releases that started, newest last. The repository's **Deployments** page (production) has the older ones. Copy the full commit.
-2. On GitHub: Actions → **Test and deploy** → **Run workflow** on `main`, and paste the commit in the release field. If a deploy is still running, cancel it first: they run one at a time.
+1. Find the release: `tail deploy/releases.log` on the server lists the releases that started, newest last. Take the one that ran before the release you are removing. The repository's **Deployments** page (production) has the older ones. Copy the full commit.
+2. On GitHub: Actions → **Test and deploy** → **Run workflow** on `main`, and paste the commit in the release field. If a deploy is still running, cancel it first: they run one at a time. What it already started on the server can go on for a while, and going back waits for it, up to 10 minutes.
 3. Check the site: `https://<domain>/api/health`, sign in, and one calculation. Then check out that commit and do **Checking the running release** (below). If that commit is from before `release:verify` existed, compare the digests in `releases.log` instead.
 4. Revert the pull request that caused it before merging anything else: the next merge deploys the newest `main` again.
+
+**If a migration failed**, the site is down and every release stops at `migrate`, the earlier one too, until Prisma is told that the migration was undone. Before step 2, on the server in `deploy/`:
+
+1. Find the migration's name: `docker compose logs migrate`. Keep this output private: it has the database's address.
+2. In the database, undo by hand whatever the migration already changed.
+3. Clear it, then go back as above:
+
+   ```bash
+   docker compose run --rm --no-deps migrate ../node_modules/.bin/prisma migrate resolve --rolled-back <migration name>
+   ```
 
 If GitHub can't deploy, do it on the server, in `deploy/`:
 
@@ -282,7 +292,7 @@ git show origin/main:deploy/update-server.sh | DEPLOY_PATH="$PWD" RELEASE=<full 
 - **`deploy/.env` is not part of a release.** If a setting changed too, restore it by hand.
 - **Don't delete the images** of releases you may go back to from the repository's Packages.
 
-**Rehearse it** with Actions → **Rollback drill** → **Run workflow**, or `bash deploy/rollback-drill.sh` on a Linux computer with Docker. Never run it on the server. With the real update script and the released images, a new clone and a throwaway database, it deploys a release, deploys the one after it and goes back. Each time it checks the images, `compose.yaml`, the migrations, the health check and signing in. It also runs on every pull request that changes `deploy/`. It uses published releases, so it can't cover a migration that isn't merged yet.
+**Rehearse it** with Actions → **Rollback drill** → **Run workflow**, or `bash deploy/rollback-drill.sh` on a Linux computer with Docker. Never run it on the server. With the real update script and the released images, a new clone and a throwaway database, it deploys a release, deploys the one after it and goes back. Each time it checks the images, `compose.yaml`, the migrations, the health check and signing in. It checks too that a second deploy waits for the first, that a container left by hand doesn't matter, and that the steps for a failed migration work. It also runs on every pull request that changes `deploy/`. It uses published releases, so it can't cover a migration that isn't merged yet.
 
 To undo the code as well, use the pull request's **Revert** button and merge the revert. That builds and deploys new images.
 
@@ -331,7 +341,7 @@ Once a month, and after a release that changes a package or a base image, compar
 
 2. Run the three `docker scout cves` commands it prints, for the operating systems, Node and nginx. They need a Docker account (`docker login`). For SheetJS, which npm doesn't cover, read [its advisories](https://cdn.sheetjs.com/advisories/).
 3. For each advisory, fill in an owner and a target date, or an exception with its reason and the date it ends.
-4. Make the updates in a pull request: `npm audit fix`, or `overrides` in `package.json` for a package that another one holds back. Remove an override once that package has caught up. From npm 12, add `--allow-remote=root`, because SheetJS isn't in the npm registry. Run `npm test`, `npm run test:db -w backend` and `npm run test:e2e`. **Run workflow** on `main` rebuilds the images with current base images when no package changed.
+4. Make the updates in a pull request: `npm audit fix`, or `overrides` in `package.json` for a package that another one holds back. Remove an override once that package has caught up. From npm 12, add `--allow-remote=root`, because SheetJS isn't in the npm registry. Run `npm test`, `npm run test:db -w backend` and `npm run test:e2e`. When no package changed, merge an empty commit to get images with the current base images: `git commit --allow-empty -m "build: current base images"` on a new branch. **Run workflow** doesn't build a commit again.
 
 **Keep the folder private.** It is git-ignored, and this repository is public: store it where only the people responsible can read it. In issues and pull requests, give only the review date, the overall outcome and follow-ups that name no component.
 

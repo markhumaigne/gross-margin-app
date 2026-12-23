@@ -3,6 +3,7 @@
 # A merge to main (or "Run workflow" on main): the same, then the images are pushed to GitHub's
 # container registry and the server pulls them and restarts. See "Automatic deploys" in the README
 # for the repository secrets the deploy needs.
+# A commit whose images are in the registry isn't built again: the same images are deployed.
 # "Run workflow" on main with a release filled in: nothing is built, and the server goes back to that
 # release's images (README, "Going back to an earlier release").
 name: Test and deploy
@@ -82,12 +83,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # A commit is built and pushed once. Building it again ("Run workflow" or a re-run) would put
+      # other images under its tag, and going back to it would no longer give what ran.
+      - name: Look for this commit's images
+        id: released
+        if: env.PUSH == 'true'
+        run: |
+          already=$(bash deploy/is-released.sh "$GITHUB_SHA")
+          echo "already=$already" >> "$GITHUB_OUTPUT"
       # The label lets the server remove this app's old images without touching other services'.
       # sbom stores a list of what is in each image with the image, for the release review (README,
       # "Security review of a release"). no-cache-filters: the deployed stages, and the one
       # migrate starts from, are always built again, so a release gets the current operating system
       # packages.
       - name: migrate
+        if: steps.released.outputs.already != 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -102,6 +112,7 @@ jobs:
           cache-from: type=gha,scope=migrate
           cache-to: type=gha,scope=migrate,mode=max
       - name: api
+        if: steps.released.outputs.already != 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -116,6 +127,7 @@ jobs:
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
       - name: web
+        if: steps.released.outputs.already != 'true'
         uses: docker/build-push-action@v7
         with:
           context: .

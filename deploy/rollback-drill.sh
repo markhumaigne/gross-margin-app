@@ -13,6 +13,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPOSITORY=https://github.com/markhumaigne/gross-margin-app
 IMAGES=ghcr.io/markhumaigne/gross-margin-app
 export COMPOSE_PROJECT_NAME=gross-margin-drill
+# Made-up names: an image that a container still uses, and a migration that fails.
+LEFTOVER=1111111111111111111111111111111111111111
+BROKEN=29990101000000_drill
 
 fail() {
   echo "DRILL FAILED: $*" >&2
@@ -32,6 +35,8 @@ cleanup() {
     if [ "$status" -ne 0 ]; then docker compose logs --tail 30 || true; fi
     docker compose down --volumes >/dev/null 2>&1 || true
   fi
+  docker rm --force gross-margin-drill-leftover >/dev/null 2>&1 || true
+  docker image rm "$IMAGES-api:$LEFTOVER" >/dev/null 2>&1 || true
   docker image ls --filter "reference=gross-margin-drill/*" --format '{{.Repository}}:{{.Tag}}' |
     xargs -r docker image rm >/dev/null 2>&1 || true
   docker network rm gross-margin-drill >/dev/null 2>&1 || true
@@ -48,8 +53,8 @@ LATER=${2:-}
 if [ -z "$LATER" ]; then
   released=()
   for commit in $(git log --first-parent -20 --format=%H); do
-    # web is pushed last, so a release that has it has all three.
-    if docker buildx imagetools inspect "$IMAGES-web:$commit" >/dev/null 2>&1; then released+=("$commit"); fi
+    already=$(bash "$HERE/is-released.sh" "$commit")
+    if [ "$already" = true ]; then released+=("$commit"); fi
     if [ "${#released[@]}" -eq 2 ]; then break; fi
   done
   [ "${#released[@]}" -eq 2 ] || fail 'the registry has fewer than two releases.'
@@ -109,6 +114,11 @@ deploy() {
   }
 }
 
+# Whether update-server.sh refuses a release. What it said is in deploy.txt.
+refused() {
+  ! DEPLOY_PATH="$PWD" RELEASE="$1" bash -s <"$HERE/update-server.sh" >"$WORK/deploy.txt" 2>&1
+}
+
 # Through nginx, as a visitor would.
 sign_in() {
   docker compose exec -T web wget -qO /dev/null --header 'Content-Type: application/json' \
@@ -137,20 +147,58 @@ printf '%s\n' "$admin_password" | docker compose exec -T api node dist/backend/s
 sign_in || fail 'could not sign in on the earlier release.'
 before=$(cut -d' ' -f3-5 releases.log | tail -n 1)
 
+# A container that someone started by hand: its image can't be removed, which must not matter.
+printf 'FROM postgres:17-alpine\nLABEL org.opencontainers.image.source=%s\n' "$REPOSITORY" |
+  docker build --quiet --tag "$IMAGES-api:$LEFTOVER" - >/dev/null
+docker create --name gross-margin-drill-leftover "$IMAGES-api:$LEFTOVER" >/dev/null
+
 deploy 'Deploy the later release' "$LATER"
 check "$LATER"
 sign_in || fail 'could not sign in on the later release.'
+for name in migrate api web; do
+  [ -z "$(docker image ls --quiet "$IMAGES-$name:$EARLIER")" ] || fail "the replaced $name image was not removed."
+done
 
 # A commit that isn't on main, or that has no images (a pull request's own), must change nothing.
 for wrong in 0000000000000000000000000000000000000000 $(git rev-parse --quiet --verify "$LATER^2" || true); do
-  if DEPLOY_PATH="$PWD" RELEASE="$wrong" bash -s <"$HERE/update-server.sh" >/dev/null 2>&1; then
-    fail "${wrong:0:7} is not a release, but was accepted."
-  fi
+  [ "$(bash "$HERE/is-released.sh" "$wrong")" = false ] || fail "${wrong:0:7} has no images, but counts as built."
+  refused "$wrong" || fail "${wrong:0:7} is not a release, but was accepted."
   echo "--- Refused, as it should be: ${wrong:0:7}"
 done
+[ "$(bash "$HERE/is-released.sh" "$LATER")" = true ] || fail "${LATER:0:7} would be built again."
+
+# A deploy that was cancelled on GitHub can still be running on the server: the next one waits.
+exec 8>"$(git rev-parse --git-dir)/deploy.lock"
+flock 8
+DEPLOY_WAIT=1 refused "$EARLIER" || fail 'two deploys can run at the same time.'
+grep -q 'Another deploy is still running' "$WORK/deploy.txt" || fail 'a second deploy was refused for another reason.'
+exec 8>&-
+echo '--- Refused, as it should be: a second deploy while one is running'
 check "$LATER"
 
+# A release whose migration fails. Prisma then refuses the earlier release too, until the README's
+# command ("If a migration failed").
+docker build --quiet --tag "$KEPT/migrate:broken" - >/dev/null <<DOCKERFILE
+FROM $IMAGES-migrate:$LATER
+USER root
+RUN mkdir prisma/migrations/$BROKEN && echo 'SELECT 1/0;' >prisma/migrations/$BROKEN/migration.sql
+USER node
+DOCKERFILE
+if docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
+  --env "DIRECT_URL=postgresql://postgres:$database_password@db:5432/postgres" "$KEPT/migrate:broken" >/dev/null 2>&1; then
+  fail 'the broken migration did not fail.'
+fi
+refused "$EARLIER" || fail 'a failed migration did not stop the earlier release.'
+grep -q 'If a migration failed' "$WORK/deploy.txt" || fail 'a failed migration is not explained.'
+docker compose run --rm --no-deps -T migrate \
+  ../node_modules/.bin/prisma migrate resolve --rolled-back "$BROKEN" >/dev/null 2>&1 || fail 'the failed migration could not be cleared.'
+echo '--- A failed migration stopped the earlier release, and was cleared'
+
+# This time the deploy that is still running ends, and going back goes on.
+flock "$(git rev-parse --git-dir)/deploy.lock" sleep 5 &
+sleep 1
 deploy 'Go back to the earlier release' "$EARLIER"
+grep -q 'Waiting for the deploy' "$WORK/deploy.txt" || fail 'going back did not wait for the running deploy.'
 check "$EARLIER"
 sign_in || fail 'could not sign in after going back.'
 [ "$(cut -d' ' -f3-5 releases.log | tail -n 1)" = "$before" ] || fail 'going back gave different images.'

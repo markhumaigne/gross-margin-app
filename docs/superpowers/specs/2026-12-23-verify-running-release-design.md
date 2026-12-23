@@ -35,6 +35,13 @@ only way back was to build a revert, which gives other images than the ones that
 - **C: keep the earlier images on the server.** Rejected: about 1 GB for each release on a small
   shared server. The registry already keeps them.
 
+**Going back to the same images**
+
+- **A (picked): build and push each commit once.** The commit then names one set of images. New base
+  images without another change need an empty commit.
+- **B: pull by the digests in `releases.log`.** Rejected: with two builds of one commit, the commit no
+  longer says which one to go back to, and the older one has no tag in the registry.
+
 **Checking the server**
 
 - **A (picked): a script on the server prints facts, and the comparison runs on the reviewer's
@@ -47,7 +54,10 @@ only way back was to build a revert, which gives other images than the ones that
 
 - **`deploy/update-server.sh`:** takes `RELEASE`, a full commit on `main`. It pulls the three images
   first, so a missing one changes nothing, then puts the clone at that commit, starts it, and adds a
-  line to `deploy/releases.log`.
+  line to `deploy/releases.log`. A lock on the server keeps two of them from running at once, because
+  cancelling a run on GitHub doesn't stop what it started there.
+- **`deploy/is-released.sh`:** whether the registry has a commit's three images, so the workflow
+  builds a commit only once.
 - **`.github/workflows/deploy.yml`:** passes the merged commit. **Run workflow** has a release field:
   filled in, nothing is built and that release is deployed.
 - **`deploy/release-snapshot.sh`:** prints the containers, image digests, networks, users, limits and
@@ -70,4 +80,5 @@ only way back was to build a revert, which gives other images than the ones that
 
 - Unit: each kind of difference is found, and nothing else. The approved components agree with
   `compose.yaml`, so a change to one without the other fails.
-- The rehearsal, on pull requests that change `deploy/`.
+- The rehearsal, on pull requests that change `deploy/`. It includes a second deploy while one runs, a
+  container left by hand, and a migration that fails.

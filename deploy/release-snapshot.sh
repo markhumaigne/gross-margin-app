@@ -28,7 +28,7 @@ echo "changed-files $(git status --porcelain --untracked-files=no | wc -l)"
 echo "env-file-mode $(stat -c %a .env)"
 echo "memory-limit $(sed -n "s/^API_MEMORY_LIMIT=//p" .env | tr -d "'\"\r" | tail -n 1)"
 docker compose config --hash '*' | sed 's/^/config-hash /'
-if [ -f releases.log ]; then tail -n 20 releases.log | sed 's/^/release /'; fi
+if [ -f releases.log ]; then sed 's/^/release /' releases.log; fi
 
 # Every container of this project, so one that compose.yaml doesn't have shows too.
 for id in $(docker compose ps --all --quiet); do

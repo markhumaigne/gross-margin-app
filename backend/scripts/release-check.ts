@@ -151,9 +151,13 @@ export function digestsOf(container: Container, images: readonly Image[]): strin
   return found.map((ref) => ref.slice(ref.indexOf('@') + 1));
 }
 
-/** The newest recorded release that isn't the current one: the one to go back to. */
+/**
+ * The release to go back to: the one that ran before this commit was first deployed. A newer one was
+ * itself removed by going back to this commit.
+ */
 export function previousRelease(snapshot: Snapshot, commit: string): ReleaseRecord | undefined {
-  return snapshot.releases.filter((r) => r.commit !== commit).at(-1);
+  const first = snapshot.releases.findIndex((r) => r.commit === commit);
+  return first < 0 ? snapshot.releases.at(-1) : snapshot.releases[first - 1];
 }
 
 const listed = (names: readonly string[]) => names.join(', ') || 'none';
