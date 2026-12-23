@@ -1,6 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, PayloadTooLargeException } from '@nestjs/common';
 import * as XLSX from 'xlsx';
-import { unzipSync } from 'fflate';
 import Decimal from 'decimal.js';
 import {
   Sale,
@@ -9,6 +8,16 @@ import {
   WorkbookPreview,
   PaymentPart,
 } from '../../../../shared/calculator/models';
+import {
+  defaultWorkbookLimits,
+  MEMORY_COST,
+  tooMuchDataMessage,
+  WORKBOOK_LIMITS,
+  WorkbookLimits,
+  WorkbookPurpose,
+  WorkbookTooLargeError,
+} from '../../workbooks/workbook-limits';
+import { readXlsx } from '../../workbooks/workbook-reader';
 import { normalize } from '../config/config.service';
 import { reportDate } from './report-date';
 import { isFooterRow } from './footer';
@@ -34,7 +43,14 @@ const MAX_ROWS = 50000,
 type Loaded = { workbook: XLSX.WorkBook; fileName: string };
 @Injectable()
 export class ExcelService {
-  load(file: Express.Multer.File | undefined): Loaded {
+  constructor(
+    @Inject(WORKBOOK_LIMITS) private readonly limits: WorkbookLimits = defaultWorkbookLimits(),
+  ) {}
+  /**
+   * Opens an uploaded workbook: a Sales Report or, for `settings`, an exported configuration. Both
+   * have the same limits; over them, the answer is 413 with what to do about that kind of file.
+   */
+  load(file: Express.Multer.File | undefined, purpose: WorkbookPurpose = 'sales'): Loaded {
     if (!file?.buffer?.length) throw new BadRequestException('Select an Excel workbook first.');
     if (!/\.xlsx?$/i.test(file.originalname))
       throw new BadRequestException('Only .xlsx and .xls workbooks are accepted.');
@@ -47,23 +63,11 @@ export class ExcelService {
       throw new BadRequestException(
         'The file is not a valid Excel workbook. CSV/HTML files renamed to .xlsx are not supported.',
       );
+    if (ole && b.length * MEMORY_COST.xlsByte > this.limits.memory)
+      throw new PayloadTooLargeException(tooMuchDataMessage(purpose, 'xls'));
+    let workbook: XLSX.WorkBook;
     try {
-      if (zip) {
-        let expanded = 0,
-          entries = 0;
-        unzipSync(b, {
-          filter: (entry) => {
-            expanded += entry.originalSize;
-            entries++;
-            if (expanded > 100 * 1024 * 1024 || entries > 2000)
-              throw new Error(
-                'Workbook is too large when expanded (100 MB / 2,000 ZIP entries maximum).',
-              );
-            return false;
-          },
-        });
-      }
-      const workbook = XLSX.read(b, {
+      workbook = XLSX.read(zip ? readXlsx(b, this.limits) : b, {
         type: 'buffer',
         cellText: true,
         cellNF: true,
@@ -74,20 +78,27 @@ export class ExcelService {
       });
       if (!workbook.SheetNames.length || workbook.SheetNames.length > 30)
         throw new Error('Workbook must contain 1 to 30 worksheets.');
-      for (const sheet of Object.values(workbook.Sheets)) {
-        const ref = sheet['!fullref'] || sheet['!ref'];
-        if (ref) {
-          const range = XLSX.utils.decode_range(ref);
-          if (range.e.r >= MAX_ROWS + 1 || range.e.c >= MAX_COLUMNS)
-            throw new Error('Each sheet must contain at most 50,000 data rows and 200 columns.');
-        }
-      }
-      return { workbook, fileName: file.originalname };
     } catch (e) {
+      if (e instanceof WorkbookTooLargeError)
+        throw new PayloadTooLargeException(tooMuchDataMessage(purpose));
       throw new BadRequestException(
         `Cannot read workbook: ${e instanceof Error ? e.message : 'invalid or password-protected Excel file'}`,
       );
     }
+    for (const [name, sheet] of Object.entries(workbook.Sheets)) {
+      const ref = sheet['!fullref'] || sheet['!ref'];
+      if (!ref) continue;
+      const { r, c } = XLSX.utils.decode_range(ref).e;
+      if (r <= MAX_ROWS && c < MAX_COLUMNS) continue;
+      throw new PayloadTooLargeException(
+        purpose === 'settings'
+          ? tooMuchDataMessage(purpose)
+          : r > MAX_ROWS
+            ? `The worksheet "${name}" has more than 50,000 rows. Split the Sales Report into shorter date ranges and upload each part. If the rows after your data are empty, delete them and save the workbook again.`
+            : `The worksheet "${name}" has more than 200 columns. Delete the columns you don't need and upload it again.`,
+      );
+    }
+    return { workbook, fileName: file.originalname };
   }
   private text(cell: XLSX.CellObject | undefined, formatted = false): string {
     if (!cell) return '';

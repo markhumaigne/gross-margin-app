@@ -2,16 +2,19 @@ import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import { AppModule } from './app.module';
 import { DEFAULT_REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
+import { defaultWorkbookLimits, WorkbookLimits } from './workbooks/workbook-limits';
 /**
  * The API. Request bodies are read only after the sign-in guard, by RequestBodyInterceptor, each
- * up to its operation's limit; tests pass small `limits`. The public sign-in is the exception: its
- * body is read below, up to 10 KB, and the interceptor then leaves it as it is.
+ * up to its operation's limit, and workbooks are processed in turn within `workbookLimits`; tests
+ * pass small ones. The public sign-in is the exception: its body is read below, up to 10 KB, and
+ * the interceptor then leaves it as it is.
  */
 export async function createApplication(
   quiet = false,
   limits: RequestLimits = DEFAULT_REQUEST_LIMITS,
+  workbookLimits: WorkbookLimits = defaultWorkbookLimits(),
 ) {
-  const app = await NestFactory.create(AppModule.withLimits(limits), {
+  const app = await NestFactory.create(AppModule.withLimits(limits, workbookLimits), {
     bodyParser: false,
     ...(quiet ? { logger: false as const } : {}),
   });

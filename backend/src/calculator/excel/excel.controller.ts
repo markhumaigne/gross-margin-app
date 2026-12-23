@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Inject,
+  PayloadTooLargeException,
   Post,
   Query,
   Res,
@@ -30,6 +31,12 @@ import { ExcelExportService } from './excel-export.service';
 import { CurrentUser, RequirePermission } from '../../auth/permissions';
 import { JsonBody, WorkbookUpload } from '../../requests/request-body';
 import { REQUEST_LIMITS, RequestLimits, tooLargeMessage } from '../../requests/request-limits';
+import { WorkbookJob } from '../../workbooks/workbook-jobs';
+import {
+  reportTooLargeMessage,
+  WORKBOOK_LIMITS,
+  WorkbookLimits,
+} from '../../workbooks/workbook-limits';
 
 /** PS Support sent by the browser (price books live there); ₱ per unit with up to 2 decimals. */
 const priceSupportSchema = z
@@ -81,11 +88,13 @@ export class ExcelController {
     private readonly config: ConfigService,
     private readonly activity: ActivityLogService,
     @Inject(REQUEST_LIMITS) private readonly limits: RequestLimits,
+    @Inject(WORKBOOK_LIMITS) private readonly workbookLimits: WorkbookLimits,
   ) {}
   @Get('config/defaults') defaults() {
     return this.config.defaults();
   }
   @Post('excel/preview')
+  @WorkbookJob()
   @WorkbookUpload('file')
   async preview(
     @CurrentUser() actor: UserAccount,
@@ -111,6 +120,7 @@ export class ExcelController {
     return preview;
   }
   @Post('config/import')
+  @WorkbookJob()
   @WorkbookUpload('file')
   async import(@CurrentUser() actor: UserAccount, @UploadedFile() file: Express.Multer.File) {
     const fileName = file?.originalname ?? '';
@@ -120,6 +130,7 @@ export class ExcelController {
     return imported;
   }
   @Post('config/export')
+  @WorkbookJob()
   @JsonBody('settingsExport')
   async configExport(
     @CurrentUser() actor: UserAccount,
@@ -136,6 +147,7 @@ export class ExcelController {
     this.download(response, buffer, fileName);
   }
   @Post('excel/calculate')
+  @WorkbookJob()
   @WorkbookUpload('sales')
   async calculate(
     @CurrentUser() actor: UserAccount,
@@ -163,10 +175,21 @@ export class ExcelController {
       const c = this.config.validate(input.configuration);
       const sales = this.excel.parse(file, input.sales);
       const result = this.calculator.calculate(sales, c, input.priceSupport ?? []);
+      // Building the Excel report takes the most memory, so what could not be built is refused here:
+      // by its cells before the result is written out as JSON, which takes memory too, then by that.
+      const refuseOverMemory = (resultBytes: number) => {
+        const { memory } = this.workbookLimits;
+        const needed = this.exporter.reportMemory(result, resultBytes);
+        if (needed > memory)
+          throw new PayloadTooLargeException(reportTooLargeMessage(sales.length, needed, memory));
+      };
+      refuseOverMemory(0);
       const response = { result, exportToken: this.sign(result) };
       // The browser posts exactly this back to download the report, so it must fit that limit.
-      if (Buffer.byteLength(JSON.stringify(response)) > this.limits.reportDownload)
+      const size = Buffer.byteLength(JSON.stringify(response));
+      if (size > this.limits.reportDownload)
         throw new BadRequestException(tooLargeMessage('reportDownload', this.limits));
+      refuseOverMemory(size);
       return {
         response,
         rows: sales.length,
@@ -192,6 +215,7 @@ export class ExcelController {
     return response;
   }
   @Post('excel/export')
+  @WorkbookJob()
   @JsonBody('reportDownload')
   async export(
     @CurrentUser() actor: UserAccount,

@@ -10,6 +10,7 @@ import {
 import { manilaFileStamp } from '../../../shared/common/dates';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser } from '../auth/permissions';
+import { WorkbookJob } from '../workbooks/workbook-jobs';
 import { activityWorkbook, describeFilter } from './activity-export';
 import { ActivityLogService, actorOf } from './activity-log.service';
 
@@ -49,6 +50,7 @@ export class ActivityController {
   }
 
   @Get('export')
+  @WorkbookJob()
   async export(
     @CurrentUser() viewer: UserAccount,
     @Query() query: Record<string, unknown>,

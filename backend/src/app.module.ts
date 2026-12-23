@@ -24,6 +24,8 @@ import { ConfigService } from './calculator/config/config.service';
 import { HealthController } from './health.controller';
 import { RequestBodyInterceptor } from './requests/request-body';
 import { REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
+import { WorkbookJobInterceptor, WorkbookJobs } from './workbooks/workbook-jobs';
+import { WORKBOOK_LIMITS, WorkbookLimits } from './workbooks/workbook-limits';
 @Module({
   controllers: [
     ExcelController,
@@ -49,14 +51,24 @@ import { REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
     SignInLimiter,
     ActivityLogService,
     ActivityCleanupService,
+    WorkbookJobs,
     { provide: APP_GUARD, useClass: AuthGuard },
-    // Reads request bodies; runs after the guard, so refused requests are never read.
+    // Interceptors run after the guard, in this order: a workbook job waits for its turn, and only
+    // then is a request's body parsed. So refused requests are never in memory, and waiting ones
+    // only up to `waitingBytes` together.
+    { provide: APP_INTERCEPTOR, useClass: WorkbookJobInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestBodyInterceptor },
   ],
 })
 export class AppModule {
-  /** The module with its request size limits (see createApplication). */
-  static withLimits(limits: RequestLimits): DynamicModule {
-    return { module: AppModule, providers: [{ provide: REQUEST_LIMITS, useValue: limits }] };
+  /** The module with its request size and workbook limits (see createApplication). */
+  static withLimits(limits: RequestLimits, workbookLimits: WorkbookLimits): DynamicModule {
+    return {
+      module: AppModule,
+      providers: [
+        { provide: REQUEST_LIMITS, useValue: limits },
+        { provide: WORKBOOK_LIMITS, useValue: workbookLimits },
+      ],
+    };
   }
 }
