@@ -57,15 +57,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # The label lets the server remove this app's old images without touching other services'.
       # sbom stores a list of what is in each image with the image, for the release review (README,
-      # "Security review of a release"). no-cache-filters: the stages that install operating system
-      # packages are always built again, so a release gets the current ones.
+      # "Security review of a release"). no-cache-filters: the deployed stages, and the one
+      # migrate starts from, are always built again, so a release gets the current operating system
+      # packages.
       - name: migrate
         uses: docker/build-push-action@v7
         with:
           context: .
           target: migrate
           sbom: true
-          no-cache-filters: api-deps
+          no-cache-filters: api-deps,migrate
           push: ${{ env.PUSH == 'true' }}
           tags: |
             ${{ env.IMAGE_PREFIX }}-migrate:latest
@@ -79,6 +80,7 @@ jobs:
           context: .
           target: api
           sbom: true
+          no-cache-filters: api
           push: ${{ env.PUSH == 'true' }}
           tags: |
             ${{ env.IMAGE_PREFIX }}-api:latest
