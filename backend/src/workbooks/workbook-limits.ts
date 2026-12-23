@@ -66,14 +66,17 @@ export class WorkbookTooLargeError extends Error {}
 /** What an uploaded workbook is for; a refusal gives the guidance that fits it. */
 export type WorkbookPurpose = 'sales' | 'settings';
 
+/** What to do about a settings workbook that is too large, as a file or once read. */
+export const SETTINGS_WORKBOOK_ADVICE =
+  'Import the file from Export settings, or a workbook with only the Configuration Settings worksheet.';
+
 /** The message for a workbook over the budget: what is wrong and what to do. */
 export function tooMuchDataMessage(
   purpose: WorkbookPurpose,
   format: 'xlsx' | 'xls' = 'xlsx',
 ): string {
   const problem = 'This workbook holds more data than the server can process at once.';
-  if (purpose === 'settings')
-    return `${problem} Import the file from Export settings, or a workbook with only the Configuration Settings worksheet.`;
+  if (purpose === 'settings') return `${problem} ${SETTINGS_WORKBOOK_ADVICE}`;
   if (format === 'xls')
     return `${problem} Save it as .xlsx, which needs less memory, or split the Sales Report into shorter date ranges, and upload it again.`;
   return `${problem} Split the Sales Report into shorter date ranges, for example half the dates in each file, remove worksheets and columns you don't need, and upload each part.`;

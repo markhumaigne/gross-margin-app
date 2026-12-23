@@ -1,3 +1,5 @@
+import { SETTINGS_WORKBOOK_ADVICE, WorkbookPurpose } from '../workbooks/workbook-limits';
+
 const KB = 1024;
 const MB = 1024 * KB;
 
@@ -52,8 +54,15 @@ export function formatBytes(bytes: number): string {
   return `${bytes} bytes`;
 }
 
-/** The message for a request over its limit: what was too large, the limit, and what to do. */
-export function tooLargeMessage(kind: LimitKind, limits: RequestLimits): string {
+/**
+ * The message for a request over its limit: what was too large, the limit, and what to do. For a
+ * workbook, that depends on its `purpose`: a settings workbook can't be split into date ranges.
+ */
+export function tooLargeMessage(
+  kind: LimitKind,
+  limits: RequestLimits,
+  purpose: WorkbookPurpose = 'sales',
+): string {
   const size = formatBytes(limits[kind]);
   switch (kind) {
     case 'json':
@@ -65,6 +74,8 @@ export function tooLargeMessage(kind: LimitKind, limits: RequestLimits): string 
     case 'reportDownload':
       return `This report is too large to download (over ${size}). Split the Sales Report into shorter date ranges and calculate each one.`;
     case 'workbook':
+      if (purpose === 'settings')
+        return `This workbook is larger than ${size}. ${SETTINGS_WORKBOOK_ADVICE}`;
       return `This workbook is larger than ${size}. Save it as .xlsx, or split the Sales Report into shorter date ranges, and upload each part.`;
     case 'calculateOptions':
       return `The settings and PS Support sent with Calculate are too large (over ${size}). Archive PS price books that are over, or remove settings you don't use, and calculate again.`;

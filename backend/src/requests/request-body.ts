@@ -12,6 +12,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { json, Request, RequestHandler, Response } from 'express';
 import multer, { memoryStorage, MulterError } from 'multer';
+import type { WorkbookPurpose } from '../workbooks/workbook-limits';
 import { LimitKind, REQUEST_LIMITS, RequestLimits, tooLargeMessage } from './request-limits';
 
 const BODY_KEY = 'request:body';
@@ -19,17 +20,18 @@ const BODY_KEY = 'request:body';
 /** The larger JSON allowances a route can ask for; every other route gets `json`. */
 type JsonKind = Extract<LimitKind, 'priceBook' | 'settingsExport' | 'reportDownload'>;
 
-type BodyRule = { json: JsonKind } | { workbook: string };
+type BodyRule = { json: JsonKind } | { workbook: string; purpose: WorkbookPurpose };
 
 /** This route's JSON body may be as large as its kind's limit instead of the small default. */
 export const JsonBody = (kind: JsonKind) => SetMetadata(BODY_KEY, { json: kind } as BodyRule);
 
 /**
  * This route takes one .xlsx or .xls workbook in the multipart field `field` (`@UploadedFile()`),
- * plus text fields such as Calculate's options (`@Body()`).
+ * plus text fields such as Calculate's options (`@Body()`). `purpose` picks the advice given when
+ * the file is too large.
  */
-export const WorkbookUpload = (field: string) =>
-  SetMetadata(BODY_KEY, { workbook: field } as BodyRule);
+export const WorkbookUpload = (field: string, purpose: WorkbookPurpose = 'sales') =>
+  SetMetadata(BODY_KEY, { workbook: field, purpose } as BodyRule);
 
 /**
  * The only place request bodies are read, apart from the public sign-in's (10 KB, create-app.ts).
@@ -81,7 +83,7 @@ export class RequestBodyInterceptor implements NestInterceptor {
     const response = http.getResponse<Response>();
     if (rule && 'workbook' in rule) {
       await read(this.workbooks.single(rule.workbook), request, response, (error) =>
-        this.uploadRefusal(error),
+        this.uploadRefusal(error, rule.purpose),
       );
     } else {
       const kind = rule?.json ?? 'json';
@@ -90,8 +92,8 @@ export class RequestBodyInterceptor implements NestInterceptor {
     return next.handle();
   }
 
-  private tooLarge(kind: LimitKind) {
-    return new PayloadTooLargeException(tooLargeMessage(kind, this.limits));
+  private tooLarge(kind: LimitKind, purpose?: WorkbookPurpose) {
+    return new PayloadTooLargeException(tooLargeMessage(kind, this.limits, purpose));
   }
 
   private jsonRefusal(error: unknown, kind: 'json' | JsonKind): unknown {
@@ -108,10 +110,10 @@ export class RequestBodyInterceptor implements NestInterceptor {
     return error;
   }
 
-  private uploadRefusal(error: unknown): unknown {
+  private uploadRefusal(error: unknown, purpose: WorkbookPurpose): unknown {
     if (error instanceof HttpException) return error;
     if (error instanceof MulterError) {
-      if (error.code === 'LIMIT_FILE_SIZE') return this.tooLarge('workbook');
+      if (error.code === 'LIMIT_FILE_SIZE') return this.tooLarge('workbook', purpose);
       if (error.code === 'LIMIT_FIELD_VALUE') return this.tooLarge('calculateOptions');
       return new BadRequestException(error.message);
     }

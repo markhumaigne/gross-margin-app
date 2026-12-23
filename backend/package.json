@@ -7,6 +7,7 @@
     "postinstall": "prisma generate",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start:prod": "node dist/backend/src/main.js",
+    "start:limited": "ts-node --project tsconfig.json test/limited-api.ts",
     "test": "ts-node --project tsconfig.json test/unit.ts",
     "test:sample": "ts-node --project tsconfig.json test/sample.ts",
     "db:deploy": "prisma migrate deploy",

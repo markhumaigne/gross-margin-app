@@ -258,6 +258,10 @@ test('Request limits: each message says what was too large and what to do next',
     'This workbook is larger than 10 MB. Save it as .xlsx, or split the Sales Report into shorter date ranges, and upload each part.',
   );
   assert.equal(
+    tooLargeMessage('workbook', DEFAULT_REQUEST_LIMITS, 'settings'),
+    'This workbook is larger than 10 MB. Import the file from Export settings, or a workbook with only the Configuration Settings worksheet.',
+  );
+  assert.equal(
     message('calculateOptions'),
     "The settings and PS Support sent with Calculate are too large (over 8 MB). Archive PS price books that are over, or remove settings you don't use, and calculate again.",
   );
@@ -387,13 +391,17 @@ test('Workbook uploads have their own limit, separate from the JSON limits', () 
       .attach('file', file, 'sales.xlsx')
       .expect(201);
     const oneMore = Buffer.concat([file, Buffer.from([0])]);
-    for (const route of ['/api/excel/preview', '/api/config/import']) {
+    for (const [route, field, purpose] of [
+      ['/api/excel/preview', 'file', 'sales'],
+      ['/api/excel/calculate', 'sales', 'sales'],
+      ['/api/config/import', 'file', 'settings'],
+    ] as const) {
       const refused = await request(server)
         .post(route)
         .set('Authorization', auth)
-        .attach('file', oneMore, 'sales.xlsx')
+        .attach(field, oneMore, 'sales.xlsx')
         .expect(413);
-      assert.equal(refused.body.message, tooLargeMessage('workbook', limits), route);
+      assert.equal(refused.body.message, tooLargeMessage('workbook', limits, purpose), route);
     }
   });
 });
