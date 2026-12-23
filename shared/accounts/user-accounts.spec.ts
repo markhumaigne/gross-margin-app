@@ -8,7 +8,9 @@ import {
   changeRole,
   changeUsername,
   checkPasswordReset,
+  loggableUsername,
   NewUserDraft,
+  NOT_A_USERNAME,
   renameUser,
   resignUser,
   setAccess,
@@ -133,6 +135,12 @@ test('addUser validates username, the person’s name and password', () => {
     expectFail(addUser(USERS, HEAD, draft({ displayName: ' ' }), PRICE_IDS)),
     'Enter the name of the person who will use this account.',
   );
+});
+
+test('a typed username may be logged only when it could be one, so not a password typed there', () => {
+  assert.equal(loggableUsername(' Maria.Cruz '), 'Maria.Cruz');
+  for (const typed of ['S3cret! phrase', 'ab', 'x'.repeat(33), ''])
+    assert.equal(loggableUsername(typed), NOT_A_USERNAME);
 });
 
 test('transferring Accounting Head keeps exactly one holder and reassigns the previous one', () => {

@@ -320,6 +320,56 @@ test('Admins see every entry; others, the Accounting Head included, see only the
   }
 });
 
+test('every role lists, opens and exports the same entries: those its scope allows', async () => {
+  const { db, activity, since } = await setup();
+  try {
+    const repository = new AccountsRepository(db as unknown as PrismaService);
+    const ids = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'];
+    const accounts = await Promise.all(ids.map(async (id) => (await repository.findById(id))!));
+    for (const { id, username, displayName, role } of accounts)
+      await db.activityLog.create({
+        data: entryData({
+          actorId: id,
+          actorUsername: username,
+          actorName: displayName,
+          actorRole: role,
+        }),
+      });
+    // A failed sign-in that matches no account: only Admins see it.
+    await db.activityLog.create({
+      data: entryData({ actorId: null, actorUsername: 'ghost', actorName: '', actorRole: null }),
+    });
+    const entries = await newEntries(db, since);
+    const everyone = [...ids, null];
+    const approved: Record<string, (string | null)[]> = {
+      admin: everyone,
+      'accounting-head': ['u-2'],
+      'product-head': ['u-3', 'u-4', 'u-5'],
+      'product-manager': ['u-4'],
+      'product-assistant': ['u-5'],
+    };
+    const isNew = (e: { occurredAt: string }) => new Date(e.occurredAt) >= since;
+    const actors = (found: { actorId: string | null }[]) => found.map((e) => e.actorId).sort();
+    for (const viewer of accounts) {
+      const expected = [...approved[viewer.role]].sort();
+      const filter = { from: since.toISOString().slice(0, 10) };
+      const listed = (await activity.list(viewer, filter)).entries.filter(isNew);
+      assert.deepEqual(actors(listed), expected, `${viewer.role} lists`);
+      const exported = (await activity.entriesForExport(viewer, filter)).filter(isNew);
+      assert.deepEqual(actors(exported), expected, `${viewer.role} exports`);
+      const opened: (string | null)[] = [];
+      for (const { id, actorId } of entries)
+        await activity.find(viewer, id.toString()).then(
+          () => opened.push(actorId),
+          (e: { status?: number }) => assert.equal(e.status, 404),
+        );
+      assert.deepEqual(opened.sort(), expected, `${viewer.role} opens`);
+    }
+  } finally {
+    await db.$disconnect();
+  }
+});
+
 test('the Product Head sees their team’s entries, not an Admin’s', async () => {
   const { db, activity, pricing, accounts, admin, product, since } = await setup();
   try {

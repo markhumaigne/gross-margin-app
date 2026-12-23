@@ -8,7 +8,11 @@ import {
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { LoginResponse } from '../../../shared/accounts/api';
-import { SIGN_IN_MESSAGES, signInLimitedMessage } from '../../../shared/accounts/user-accounts';
+import {
+  loggableUsername,
+  SIGN_IN_MESSAGES,
+  signInLimitedMessage,
+} from '../../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../accounts/accounts.repository';
 import { ActivityActor, ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { SignInLimiter } from './sign-in-limiter';
@@ -100,7 +104,7 @@ export class AuthService {
 
   /** The username that was tried, for an attempt that matches no account. */
   private unknown(username: string): ActivityActor {
-    return { id: null, username: username.trim().slice(0, 100), name: '', role: null };
+    return { id: null, username: loggableUsername(username), name: '', role: null };
   }
 
   private failed(actor: ActivityActor, reason: string): Promise<void> {

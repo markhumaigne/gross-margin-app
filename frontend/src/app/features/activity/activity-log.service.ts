@@ -6,7 +6,7 @@ import {
   ActivityFilter,
   ActivityPage,
   ActivityPerson,
-  activityQuery,
+  activitySearch,
 } from '../../../../../shared/activity/activity';
 import { Result } from '../../../../../shared/common/result';
 import { saveDownload } from '../../core/downloads';
@@ -14,7 +14,8 @@ import { apiResult } from '../../core/api-result';
 
 /**
  * Reads the activity log. The browser can only read it: entries are written by the server as
- * part of each action, and there is no API to add, edit or delete them.
+ * part of each action, and there is no API to add, edit or delete them. Filters are sent in the
+ * body, because proxies write addresses to their logs.
  */
 @Injectable({ providedIn: 'root' })
 export class ActivityLogService {
@@ -23,7 +24,7 @@ export class ActivityLogService {
   list(filter: ActivityFilter, page: number): Promise<Result<ActivityPage>> {
     return apiResult(
       firstValueFrom(
-        this.http.get<ActivityPage>('/api/activity', { params: activityQuery(filter, page) }),
+        this.http.post<ActivityPage>('/api/activity/search', activitySearch(filter, page)),
       ),
     );
   }
@@ -42,8 +43,7 @@ export class ActivityLogService {
   async export(filter: ActivityFilter): Promise<Result<void>> {
     const result = await apiResult(
       firstValueFrom(
-        this.http.get('/api/activity/export', {
-          params: activityQuery(filter),
+        this.http.post('/api/activity/export', activitySearch(filter), {
           responseType: 'blob',
           observe: 'response',
         }),

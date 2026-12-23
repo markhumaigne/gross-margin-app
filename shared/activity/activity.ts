@@ -238,7 +238,7 @@ export function formatManilaTime(iso: string): string {
   return MANILA_TIME.format(new Date(iso));
 }
 
-/** Checks query values from the browser; unknown values are reported, never silently dropped. */
+/** Checks filter values from the browser; unknown values are reported, never silently dropped. */
 export function validateActivityFilter(raw: Record<string, unknown>): ActivityFilter | string {
   const text = (key: string): string | undefined => {
     const value = raw[key];
@@ -277,8 +277,8 @@ export function validateActivityFilter(raw: Record<string, unknown>): ActivityFi
   return filter;
 }
 
-/** Query parameters for a filter, leaving out blank values. */
-export function activityQuery(filter: ActivityFilter, page?: number): Record<string, string> {
+/** What the browser sends for a filter (in the request's body), leaving out blank values. */
+export function activitySearch(filter: ActivityFilter, page?: number): Record<string, string> {
   const query: Record<string, string> = {};
   for (const [key, value] of Object.entries(filter))
     if (typeof value === 'string' && value.trim()) query[key] = value.trim();
