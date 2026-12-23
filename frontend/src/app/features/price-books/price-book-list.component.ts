@@ -1,4 +1,11 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +27,7 @@ import { archiveNotice, archiveQuestion } from './archive-notice';
   selector: 'app-price-book-list',
   standalone: true,
   imports: [DatePipe, RouterLink, MatButtonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './price-book-list.component.html',
 })
 export class PriceBookListComponent implements OnInit {

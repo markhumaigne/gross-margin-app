@@ -1,6 +1,6 @@
 import { inject, provideAppInitializer } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { provideRouter, RouteReuseStrategy, withInMemoryScrolling } from '@angular/router';
 import { KeepAliveRouteReuseStrategy } from './app/core/keep-alive-route-reuse.strategy';
 import { authInterceptor } from './app/core/auth.interceptor';
@@ -9,7 +9,7 @@ import { AppComponent } from './app/app.component';
 import { routes } from './app/app.routes';
 bootstrapApplication(AppComponent, {
   providers: [
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withXhr(), withInterceptors([authInterceptor])),
     // A refresh keeps the user signed in: the saved session is restored before the first page.
     provideAppInitializer(() => inject(AuthService).restore()),
     { provide: RouteReuseStrategy, useExisting: KeepAliveRouteReuseStrategy },

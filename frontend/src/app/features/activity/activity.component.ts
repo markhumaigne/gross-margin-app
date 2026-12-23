@@ -1,4 +1,11 @@
-import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  HostListener,
+  inject,
+  signal,
+} from '@angular/core';
 import { A11yModule } from '@angular/cdk/a11y';
 import { DecimalPipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -66,6 +73,7 @@ const blankFilter = () => ({
   selector: 'app-activity',
   standalone: true,
   imports: [ReactiveFormsModule, MatButtonModule, DecimalPipe, A11yModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './activity.component.html',
 })
 export class ActivityComponent {

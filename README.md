@@ -122,7 +122,7 @@ Safety steps for every change:
 
 ## Install and run
 
-Use Node.js 22.12+ and npm. After the database setup above, from this repository:
+Use Node.js 24.15+ (or 22.22.3+ on 22, or 26+) and npm. After the database setup above, from this repository:
 
 ```powershell
 npm install

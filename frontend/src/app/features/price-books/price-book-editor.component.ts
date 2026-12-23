@@ -1,4 +1,13 @@
-import { Component, computed, effect, ElementRef, inject, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -50,6 +59,7 @@ const NO_ERRORS: PriceBookErrors = { entries: Object.create(null), form: [] };
   selector: 'app-price-book-editor',
   standalone: true,
   imports: [CurrencyPipe, DatePipe, RouterLink, MatButtonModule, ProductPickerComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './price-book-editor.component.html',
 })
 export class PriceBookEditorComponent {

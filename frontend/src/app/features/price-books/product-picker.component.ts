@@ -1,5 +1,6 @@
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
@@ -28,6 +29,7 @@ import {
   selector: 'app-product-picker',
   standalone: true,
   imports: [MatButtonModule, A11yModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './product-picker.component.html',
 })
 export class ProductPickerComponent implements OnInit, AfterViewInit {

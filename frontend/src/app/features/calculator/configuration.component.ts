@@ -1,4 +1,11 @@
-import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -18,6 +25,7 @@ const lines = (v: string) =>
   selector: 'app-configuration',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatButtonModule, MatTabsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './configuration.component.html',
 })
 export class ConfigurationComponent {

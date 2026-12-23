@@ -1,4 +1,4 @@
-import { Component, computed, inject, Input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, Input, signal } from '@angular/core';
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { PriceBookService } from '../price-books/price-book.service';
 import { PRICE_MATCH_LABELS } from '../../../../../shared/price-books/price-match';
@@ -28,6 +28,7 @@ interface Source {
   selector: 'app-product-insights',
   standalone: true,
   imports: [CurrencyPipe, DecimalPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './product-insights.component.html',
 })
 export class ProductInsightsComponent {
