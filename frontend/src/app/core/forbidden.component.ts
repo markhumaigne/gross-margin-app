@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { AuthService } from './auth.service';
@@ -8,6 +8,7 @@ import { homePath, ROLE_LABELS } from '../../../../shared/accounts/roles';
   selector: 'app-forbidden',
   standalone: true,
   imports: [RouterLink, MatButtonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="section-card">
       <div class="empty-state">

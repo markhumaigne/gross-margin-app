@@ -1,4 +1,11 @@
-import { Component, EventEmitter, Output, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Output,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,6 +19,7 @@ import { ReportUpload, SheetPreview, WorkbookPreview, CostBasis } from './models
   selector: 'app-excel-upload',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatButtonModule, MatProgressBarModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './excel-upload.component.html',
 })
 export class ExcelUploadComponent {

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,6 +16,7 @@ type Column = { header: string; key: string; format: string };
   selector: 'app-calculation-results',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatButtonModule, MatTabsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './calculation-results.component.html',
 })
 export class CalculationResultsComponent {

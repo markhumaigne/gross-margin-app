@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import {
   normalizeAccess,
   PRICE_TYPE_LABELS,
@@ -18,6 +18,7 @@ import {
 @Component({
   selector: 'app-access-picker',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './access-picker.component.html',
 })
 export class AccessPickerComponent {

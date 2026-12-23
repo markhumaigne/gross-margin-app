@@ -1,4 +1,11 @@
-import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  HostListener,
+  inject,
+  signal,
+} from '@angular/core';
 import { A11yModule } from '@angular/cdk/a11y';
 import { DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -41,6 +48,7 @@ type Dialog =
     MatButtonModule,
     AccessPickerComponent,
   ],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './accounts.component.html',
 })
 export class AccountsComponent {
