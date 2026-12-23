@@ -1,4 +1,13 @@
-import { BadRequestException, Controller, Get, Param, Query, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import {
   ActivityEntry,
@@ -14,8 +23,10 @@ import { WorkbookJob } from '../workbooks/workbook-jobs';
 import { activityWorkbook, describeFilter } from './activity-export';
 import { ActivityLogService, actorOf } from './activity-log.service';
 
-function parseFilter(query: Record<string, unknown>): ActivityFilter {
-  const filter = validateActivityFilter(query);
+type SearchBody = Record<string, unknown> | undefined;
+
+function parseFilter(body: SearchBody): ActivityFilter {
+  const filter = validateActivityFilter(body ?? {});
   if (typeof filter === 'string') throw new BadRequestException(filter);
   return filter;
 }
@@ -31,17 +42,17 @@ function parsePage(value: unknown): number {
 /**
  * Every signed-in user may read the activity log; what each one sees is limited by role in
  * ActivityLogService. There is no route that writes, edits or deletes entries.
+ * The filters hold usernames and file names, so they come in the body: every proxy on the way may
+ * write a request's address to its log.
  */
 @Controller('api/activity')
 export class ActivityController {
   constructor(private readonly activity: ActivityLogService) {}
 
-  @Get()
-  list(
-    @CurrentUser() viewer: UserAccount,
-    @Query() query: Record<string, unknown>,
-  ): Promise<ActivityPage> {
-    return this.activity.list(viewer, parseFilter(query), parsePage(query['page']));
+  @Post('search')
+  @HttpCode(200)
+  list(@CurrentUser() viewer: UserAccount, @Body() body: SearchBody): Promise<ActivityPage> {
+    return this.activity.list(viewer, parseFilter(body), parsePage(body?.['page']));
   }
 
   @Get('people')
@@ -49,14 +60,15 @@ export class ActivityController {
     return this.activity.people(viewer);
   }
 
-  @Get('export')
+  @Post('export')
+  @HttpCode(200)
   @WorkbookJob()
   async export(
     @CurrentUser() viewer: UserAccount,
-    @Query() query: Record<string, unknown>,
+    @Body() body: SearchBody,
     @Res() response: Response,
   ): Promise<void> {
-    const filter = parseFilter(query);
+    const filter = parseFilter(body);
     const now = new Date();
     const entries = await this.activity.entriesForExport(viewer, filter);
     const person = filter.account

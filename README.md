@@ -161,7 +161,7 @@ The API listens on 127.0.0.1 only. Set `HOST` (for example `HOST=0.0.0.0`) to li
 | `api`     | The API on port 3000. Only `web` can reach it.                                                                                |
 | `web`     | nginx with the Angular build. It forwards `/api` to the API and is the only container on Traefik's network.                   |
 
-The data stays in Supabase; nothing on the server stores any.
+The data stays in Supabase. The server keeps only the containers' logs (see **Logs**).
 
 On the server (Docker with Compose v2):
 
@@ -444,7 +444,7 @@ What is logged:
 
 | Area         | Actions                                                                                                                                                                                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried and why it was refused, including while that username is paused), and requests refused for lack of permission                                                                                                |
+| Sign-in      | Signed in, signed out, failed sign-in (with the username that was tried, if it could be one, and why it was refused, including while that username is paused), and requests refused for lack of permission                                                                                                |
 | Accounts     | Created an account, changed a role, transferred the Accounting Head or Product Head role, activated, deactivated or resigned an account, changed a name, changed a username, reset a password or changed one's own password (never the password itself), changed price book access (with each Price ID granted or revoked as a record) |
 | Calculator   | Uploaded a sales file (file name, rows), ran a calculation (file name, rows, total sales, charges, subsidies, gross margin), downloaded the Excel report, imported or exported the bank configuration                                                                                |
 | Price books  | Created, edited, duplicated, imported, activated, deactivated, deleted, locked, unlocked, archived or restored a price book; added or removed products; changed prices; changed Support (one save can produce several entries, one per kind of change)                               |
@@ -470,6 +470,35 @@ Rules:
     $$DELETE FROM public.activity_log
       WHERE occurred_at < now() - make_interval(days => (SELECT retention_days FROM public.activity_log_settings WHERE id = 1))$$);
   ```
+
+### Logs
+
+Everything that keeps a record of what people do, copies included. None of it is meant to hold a password, a sign-in token or the rows of a Sales Report. File names, usernames and totals are needed in the activity log, to tie an action to a person and a file, and nowhere else.
+
+| Log | What it keeps | Who can read or export it | How long |
+| --- | --- | --- | --- |
+| Activity log | See **Activity log**. A tried username that no account could have is left out: it is often a password typed into the wrong field. A password that could be a username can't be told apart and is kept; only Admins see it. | In the app, by role; everyone can export what they see, and each export is logged. In the database, the members of the Supabase project. | 60 days (a setting) |
+| Exports of the activity log | The entries the person saw | Whoever has the file | Until someone deletes the file |
+| Database backups | The whole database, with activity log entries that the app has deleted since | Members of the Supabase project | By plan: 7 days on Pro, 14 on Team, up to 30 on Enterprise, or as set for point-in-time recovery |
+| Supabase's own logs | Connections, and failed queries without their values | Members of the Supabase project | By plan: 1 day on Free, 7 on Pro, 28 on Team, 90 on Enterprise |
+| `web` container (nginx) | Each request: visitor's address, time, method, path without the query string, status, size and duration. When a request fails, nginx's error line also has the full address of the page it came from, which can hold an account's id. | Whoever can use Docker on the server | The newest 30 MB, until the container is replaced |
+| `api` container | Start-up, clean-ups and unexpected errors: the kind, the codes and where in the code. Never an error's message, which can quote what was typed or uploaded. | As above | As above |
+| `migrate` container | The migrations it applied and the database's address | As above | As above |
+| Traefik | Not part of this app. Its access log is off unless the server's owner turned it on; it then has each request's address with the query string. | Whoever runs the server | As set there; Docker's default has no limit |
+| GitHub Actions | Tests, builds and deploys. No data from the app. | Anyone: the repository is public | 90 days |
+
+**Keeping and deleting.** An activity log entry is gone everywhere once the 60 days and the backups' days have both passed, except in exports. Delete an export when its audit is done. The containers' logs are limited by size, not by age: a deploy that changes a container deletes its log. If a log still goes back more than 60 days at a review, `docker compose up -d --force-recreate` in `deploy/` starts new ones; it also restarts the app, so choose a quiet moment.
+
+**Checking.** `npm run logs:check` starts the app on your computer with Docker, a throwaway database and a Traefik that logs every request. It uses the app with made-up records, makes it fail in a few ways, and then looks for those records in every log. It never touches the server. Run it after a change to logging, to `deploy/`, or to what the browser puts in an address.
+
+**Reviewing the live logs**, when a service is added or changed, and at least every three months:
+
+1. Run `npm run logs:check` on the released commit.
+2. On the site, try to sign in once with a made-up username and password.
+3. On the server, in `deploy/`: look for both with `docker compose logs`, and see how far back each log goes with `docker compose logs --timestamps --no-log-prefix web | head -n 1` (then `api`). Check whether Traefik's access log is on (`docker inspect <traefik> --format '{{json .Config.Cmd}}'`, or its configuration file) and how long it is kept.
+4. In Supabase: look for both in the Postgres logs. Note the plan, the days that logs and backups are kept, and whether every member of the project still needs access.
+5. In the app, check on **Activity log** who exported it since the last review, and that finished exports are deleted.
+6. Write down for each log: its owner, the date, the result, how long it is kept, and any exception with an owner and a date. Keep that and any samples out of the repository and GitHub, which are public. On the issue, post only the review date, the overall outcome and follow-ups that aren't sensitive.
 
 ### Price books
 
@@ -677,7 +706,7 @@ A request body is read only after the sign-in and permission checks pass, so a r
 
 ## Limits and data handling
 
-Uploads and reports stay in memory and are never written to the database. The browser retains the calculator session until reload. The sign-in token is the only thing kept in browser storage: sessionStorage, until you sign out or close the tab. Only an explicit download saves a file. Responses use Cache-Control: no-store. No localStorage or cookies are used.
+Uploads and reports are never written to the database. The API keeps them in memory; nginx puts a larger one in a temporary file in its container until the request ends. The browser retains the calculator session until reload. The sign-in token is the only thing kept in browser storage: sessionStorage, until you sign out or close the tab. Only an explicit download saves a file. Responses use Cache-Control: no-store. No localStorage or cookies are used.
 
 Limits: one file per request, 10 MB/file, 30 worksheets, 50,000 rows, 200 columns, 100 MB expanded ZIP content, 2,000 ZIP entries and 100 MB serialized result (a 17-day, 43,240-row ZenPOS export produces about 56 MB; a one-day export about 4 MB). Password-protected files are unsupported. Only genuine Excel ZIP/OLE content is accepted, and from an .xlsx only its XML parts are read, so another format renamed to .xlsx is refused. What fits also depends on the server's memory (see **Workbook memory**). Split larger reports into batches.
 
@@ -782,6 +811,7 @@ backend/src/auth/                   Sign-in, tokens, auth guard and permissions
 backend/src/setup.ts                First-time setup: creates the first Admin (db:setup)
 backend/src/access-check.ts         Compares the database's roles and grants with the access model (db:access)
 backend/src/database/               Prisma client, row mappers, locks and the demo seed for development and tests
+backend/src/logging/                The API's logger: unexpected errors without their messages
 backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
 backend/src/workbooks/              Workbook memory budget, the .xlsx reader that keeps to it, and the queue for workbook jobs
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)

@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import { AppModule } from './app.module';
+import { SafeLogger } from './logging/safe-logger';
 import { DEFAULT_REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
 import { defaultWorkbookLimits, WorkbookLimits } from './workbooks/workbook-limits';
 /**
@@ -16,7 +17,7 @@ export async function createApplication(
 ) {
   const app = await NestFactory.create(AppModule.withLimits(limits, workbookLimits), {
     bodyParser: false,
-    ...(quiet ? { logger: false as const } : {}),
+    logger: quiet ? false : new SafeLogger(),
   });
   // A username and a password are small; the public sign-in never reads a large body.
   // (Express matches this path without regard to case or a trailing slash, as it does the route.)

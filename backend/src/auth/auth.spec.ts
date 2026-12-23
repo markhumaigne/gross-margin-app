@@ -7,6 +7,7 @@ import { test } from '../../../shared/testing/harness';
 import { authorize, captureActivity } from '../../test/helpers';
 import { createApplication } from '../create-app';
 import { AccountsRepository } from '../accounts/accounts.repository';
+import { NOT_A_USERNAME } from './auth.service';
 import { TokenService } from './token.service';
 import { SignInLimiter } from './sign-in-limiter';
 import { ActivityLogService } from '../activity/activity-log.service';
@@ -122,9 +123,9 @@ test('a refused request names the Price ID it was aimed at', () =>
 test('requests without a valid token are refused without a log entry', () =>
   withApp(async (app) => {
     const logged = captureActivity(app);
-    await request(app.getHttpServer()).get('/api/activity').expect(401);
+    await request(app.getHttpServer()).post('/api/activity/search').expect(401);
     await request(app.getHttpServer())
-      .get('/api/activity')
+      .post('/api/activity/search')
       .set('Authorization', 'Bearer forged')
       .expect(401);
     assert.equal(logged.length, 0);
@@ -364,6 +365,24 @@ test('an oversized sign-in request is refused before it is counted', () =>
     assert.equal(app.get(SignInLimiter).size, 0);
     // An ordinary sign-in still fits.
     await login(app, 'admin', 'Admin123!').expect(200);
+  }));
+
+test('a tried username is logged only when it could be one, so not a password typed there', () =>
+  withApp(async (app) => {
+    knowAccount(app, admin);
+    fakeClock(app);
+    const logged = captureActivity(app);
+    for (const typed of ['ghost', 'S3cret! phrase', 'x'.repeat(33)])
+      await login(app, typed, 'wrong').expect(401);
+    await login(app, 'S3cret! phrase', '').expect(400);
+    assert.deepEqual(
+      logged.map((e) => [e.actor.username, e.targets, e.summary]),
+      ['ghost', NOT_A_USERNAME, NOT_A_USERNAME, NOT_A_USERNAME].map((name) => [
+        name,
+        [name],
+        `Sign-in attempt as ${name}`,
+      ]),
+    );
   }));
 
 test('refused sign-ins are logged without passwords or tokens', () =>

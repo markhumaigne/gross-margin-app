@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { describeError } from '../logging/safe-logger';
 import { ActivityLogService } from './activity-log.service';
 
 /** How often the running API deletes expired activity log entries. */
@@ -29,10 +30,7 @@ export class ActivityCleanupService implements OnModuleDestroy {
       if (deleted > 0) this.logger.log(`Deleted ${deleted} expired activity log entries.`);
       return deleted;
     } catch (error) {
-      this.logger.error(
-        'Could not delete expired activity log entries: ' +
-          (error instanceof Error ? error.message : String(error)),
-      );
+      this.logger.error('Could not delete expired activity log entries: ' + describeError(error));
       return 0;
     }
   }

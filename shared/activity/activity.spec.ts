@@ -3,7 +3,7 @@ import { test } from '../testing/harness';
 import {
   ACTIVITY_ACTIONS,
   actionLabel,
-  activityQuery,
+  activitySearch,
   activityVisibility,
   canSeeActivity,
   filterableActions,
@@ -141,9 +141,9 @@ test('filters from the browser are checked and trimmed', () => {
   );
 });
 
-test('query parameters leave out blank values and the first page', () => {
-  assert.deepEqual(activityQuery({ person: 'admin', record: ' ' }, 1), { person: 'admin' });
-  assert.deepEqual(activityQuery({ action: 'auth.signed-in' }, 3), {
+test('a search leaves out blank values and the first page', () => {
+  assert.deepEqual(activitySearch({ person: 'admin', record: ' ' }, 1), { person: 'admin' });
+  assert.deepEqual(activitySearch({ action: 'auth.signed-in' }, 3), {
     action: 'auth.signed-in',
     page: '3',
   });

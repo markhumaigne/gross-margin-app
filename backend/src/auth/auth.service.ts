@@ -8,7 +8,11 @@ import {
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { LoginResponse } from '../../../shared/accounts/api';
-import { SIGN_IN_MESSAGES, signInLimitedMessage } from '../../../shared/accounts/user-accounts';
+import {
+  checkUsername,
+  SIGN_IN_MESSAGES,
+  signInLimitedMessage,
+} from '../../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../accounts/accounts.repository';
 import { ActivityActor, ActivityLogService, actorOf } from '../activity/activity-log.service';
 import { SignInLimiter } from './sign-in-limiter';
@@ -16,6 +20,9 @@ import { TokenService } from './token.service';
 
 /** Compared against when the username is unknown, so that case costs the same as a wrong password. */
 const DUMMY_HASH = '$2b$12$bF5rlo/.iwlBygSZ29TB6uLSDV/x78wYVAL4ygzB8VjiSXmV8CR.i';
+
+/** What the log keeps instead of a tried username that no account could have. */
+export const NOT_A_USERNAME = '(not a username)';
 
 /** 429 during a sign-in cooldown; `retryAfter` (seconds) becomes the Retry-After header. */
 export class SignInLimitedException extends HttpException {
@@ -98,9 +105,13 @@ export class AuthService {
     return { found, matches };
   }
 
-  /** The username that was tried, for an attempt that matches no account. */
+  /**
+   * The username that was tried, for an attempt that matches no account. Text that can't be a
+   * username is left out: it is often a password typed into the wrong field.
+   */
   private unknown(username: string): ActivityActor {
-    return { id: null, username: username.trim().slice(0, 100), name: '', role: null };
+    const tried = checkUsername(username) === null ? username.trim() : NOT_A_USERNAME;
+    return { id: null, username: tried, name: '', role: null };
   }
 
   private failed(actor: ActivityActor, reason: string): Promise<void> {
