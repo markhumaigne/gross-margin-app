@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from '../../shared/testing/harness';
-import { advisories, AuditReport, csv, inventory, Lockfile, Sbom } from './release-inventory';
+import {
+  advisories,
+  AuditReport,
+  csv,
+  inventory,
+  Lockfile,
+  reviewFolder,
+  Sbom,
+} from './release-inventory';
 
 const registry = (file: string) => 'https://registry.npmjs.org/' + file;
 const lock = {
@@ -19,6 +27,8 @@ const lock = {
     'node_modules/shared': { version: '1.0.0', resolved: registry('s1'), dev: true },
     'node_modules/sheets': { version: '0.20.3', resolved: 'https://cdn.example.com/sheets.tgz' },
     'node_modules/compiler': { version: '5.0.0', resolved: registry('compiler'), dev: true },
+    // A development tool that is also an optional peer of a runtime package.
+    'node_modules/orm-cli': { version: '7.0.0', resolved: registry('orm'), devOptional: true },
   },
 } as Lockfile;
 
@@ -48,6 +58,7 @@ test('A release inventory separates runtime packages from build and test tools',
   assert.equal(find('npm/server')?.use, 'runtime');
   assert.equal(find('npm/@ui/core')?.use, 'runtime');
   assert.equal(find('npm/compiler')?.use, 'build and test');
+  assert.equal(find('npm/orm-cli')?.use, 'build and test', 'also an optional peer');
   assert.equal(find('npm/shared', '1.0.0')?.use, 'build and test');
   assert.equal(find('npm/shared', '2.0.0')?.use, 'runtime', 'the copy the frontend uses');
 });
@@ -91,6 +102,50 @@ test('Advisories list each finding once, what is shipped and most severe first',
       ['GHSA-low: Title GHSA-low', 'runtime', ['migrate', 'api'], ['1.2.0']],
       ['GHSA-dev: Title GHSA-dev', 'build and test', [], ['1.0.0']],
     ],
+  );
+});
+
+test('An advisory lists only the installed versions it affects', () => {
+  const via = (id: string, range: string) => ({
+    title: 'Title ' + id,
+    url: 'https://github.com/advisories/' + id,
+    severity: 'high',
+    range,
+  });
+  const report: AuditReport = {
+    vulnerabilities: {
+      shared: {
+        nodes: ['node_modules/shared', 'node_modules/@ui/core/node_modules/shared'],
+        via: [
+          via('GHSA-old', '<1.5.0'),
+          via('GHSA-new', '>=2.0.0 <2.0.1'),
+          via('GHSA-both', '<1.5.0 || >=2.0.0 <2.0.1'),
+          via('GHSA-unclear', 'not a range'),
+        ],
+      },
+    },
+  };
+  const rows = Object.fromEntries(
+    advisories(report, lock, components).map((a) => [
+      a.advisory.split(':')[0],
+      [a.use, a.shippedIn, a.installed],
+    ]),
+  );
+  assert.deepEqual(rows, {
+    'GHSA-old': ['build and test', [], ['1.0.0']],
+    'GHSA-new': ['runtime', ['web bundle'], ['2.0.0']],
+    'GHSA-both': ['runtime', ['web bundle'], ['1.0.0', '2.0.0']],
+    // Never hidden: a range that can't be read counts for every installed version.
+    'GHSA-unclear': ['runtime', ['web bundle'], ['1.0.0', '2.0.0']],
+  });
+});
+
+test('Two reviews of one release on the same day get their own folders', () => {
+  const commit = 'f0b0975942333f106d1b61832ae6f94647d32756';
+  assert.equal(reviewFolder(new Date(2026, 11, 3, 9, 5, 7), commit), '2026-12-03-090507-f0b0975');
+  assert.notEqual(
+    reviewFolder(new Date(2026, 11, 3, 9, 5, 7), commit),
+    reviewFolder(new Date(2026, 11, 3, 16, 40, 0), commit),
   );
 });
 

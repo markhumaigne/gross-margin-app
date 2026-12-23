@@ -12,8 +12,9 @@ ARG PACKAGE_MANAGERS="/usr/local/lib/node_modules /usr/local/bin/npm /usr/local/
 # ---- API ----
 
 FROM ${NODE_IMAGE} AS api-deps
-# The Prisma CLI (generate, migrate deploy) needs OpenSSL.
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+# Debian's fixes since the base image was built. The Prisma CLI (generate, migrate deploy) needs OpenSSL.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends openssl \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/prisma.config.ts backend/
@@ -37,6 +38,8 @@ RUN npm run build -w backend
 FROM ${NODE_IMAGE} AS api
 ARG PACKAGE_MANAGERS
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+# As in api-deps. Node itself stays at the image's version.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/

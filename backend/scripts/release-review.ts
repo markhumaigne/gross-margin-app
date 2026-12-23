@@ -1,5 +1,5 @@
 /**
- * Collects what the security review of a release needs, in release-reviews/<date>-<commit>/:
+ * Collects what the security review of a release needs, in release-reviews/<date>-<time>-<commit>/:
  * every component with where it ships, the npm advisories to decide on, and the image digests.
  * README, "Security review of a release".
  *
@@ -11,7 +11,15 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { advisories, AuditReport, csv, inventory, Lockfile, Sbom } from './release-inventory';
+import {
+  advisories,
+  AuditReport,
+  csv,
+  inventory,
+  Lockfile,
+  reviewFolder,
+  Sbom,
+} from './release-inventory';
 
 const ROOT = join(__dirname, '../..');
 const IMAGES = ['migrate', 'api', 'web'];
@@ -82,10 +90,13 @@ function main(): void {
   const components = inventory(lock, Object.fromEntries(images.map((i) => [i.name, i.sbom])));
   const found = advisories(report, lock, components);
 
-  const date = new Date().toLocaleDateString('en-CA');
-  const folder = join('release-reviews', `${date}-${commit.slice(0, 7)}`);
+  const now = new Date();
+  const date = now.toLocaleDateString('en-CA');
+  const folder = join('release-reviews', reviewFolder(now, commit));
   const save = (name: string, text: string) => writeFileSync(join(ROOT, folder, name), text);
-  mkdirSync(join(ROOT, folder), { recursive: true });
+  mkdirSync(join(ROOT, 'release-reviews'), { recursive: true });
+  // Not recursive, so this stops if the folder exists: it may hold decisions that git has no copy of.
+  mkdirSync(join(ROOT, folder));
   save(
     'components.csv',
     csv([
