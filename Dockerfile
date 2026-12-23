@@ -72,4 +72,6 @@ FROM nginx:stable-alpine AS web
 # Alpine's fixes since the base image was built. nginx itself stays at the image's version.
 RUN apk upgrade --no-cache
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+# A mistake in the settings stops the build instead of the site.
+RUN nginx -t
 COPY --from=web-build /app/frontend/dist/browser /usr/share/nginx/html

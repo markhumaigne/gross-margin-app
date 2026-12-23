@@ -12,6 +12,7 @@
     "test": "npm run test -w backend && npm run test -w frontend",
     "test:build": "playwright test -c playwright.build.config.ts",
     "test:e2e": "playwright test",
+    "edge:check": "npm run edge:check -w backend --",
     "test:sample": "npm run test:sample -w backend --",
     "logs:check": "npm run logs:check -w backend --",
     "release:review": "npm run release:review -w backend",
