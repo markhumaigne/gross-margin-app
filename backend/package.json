@@ -15,6 +15,7 @@
     "db:access": "ts-node --project tsconfig.json src/access-check.ts",
     "db:seed:demo": "ts-node --project tsconfig.json prisma/demo-seed.ts",
     "db:test:prepare": "ts-node --project tsconfig.json scripts/test-db.ts",
+    "edge:check": "ts-node --project tsconfig.json scripts/edge-check.ts",
     "release:review": "ts-node --project tsconfig.json scripts/release-review.ts",
     "test:db": "npm run db:test:prepare && ts-node --project tsconfig.json test/db.ts"
   },

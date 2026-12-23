@@ -198,6 +198,7 @@ On the server (Docker with Compose v2):
 After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
+- **HTTPS and security headers.** Plain HTTP only redirects to HTTPS. nginx (`deploy/nginx.conf`) adds the same security headers to every response (see **Checking the public edge**).
 - **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too. Traefik itself is not changed.
 - **Request size limits.** nginx (`deploy/nginx.conf`) allows each kind of request a little more than the API does (see **Request size limits** under **Limits and data handling**), so the API is the one that refuses, with a message saying what to do. Anything larger nginx refuses itself with a general JSON message. When you change a limit in `backend/src/requests/request-limits.ts`, change the matching `client_max_body_size` too.
 - **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. The API processes one workbook at a time within a budget it takes from that limit, and refuses a workbook that doesn't fit with a message saying how to split it (see **Workbook memory** under **Limits and data handling**). Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. So with the default, reports up to about 22,000 rows work, and with 1 GB (`1g`) up to about 31,000. Raise the limit only if the server has that much memory free beside everything else it runs.
@@ -286,6 +287,39 @@ Once a month, and after a release that changes a package or a base image, compar
 4. Make the updates in a pull request: `npm audit fix`, or `overrides` in `package.json` for a package that another one holds back. Remove an override once that package has caught up. From npm 12, add `--allow-remote=root`, because SheetJS isn't in the npm registry. Run `npm test`, `npm run test:db -w backend` and `npm run test:e2e`. **Run workflow** on `main` rebuilds the images with current base images when no package changed.
 
 **Keep the folder private.** It is git-ignored, and this repository is public: store it where only the people responsible can read it. In issues and pull requests, give only the review date, the overall outcome and follow-ups that name no component.
+
+### Checking the public edge
+
+What browsers get from the site's address, after Traefik and nginx. Check it after a change to `deploy/`, `frontend/src/index.html`, `frontend/angular.json` or the server's Traefik.
+
+**The approved policy.** The headers are the ones at the top of `deploy/nginx.conf`, on every response: pages, files, the API's answers and errors.
+
+| What              | Policy                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| HTTPS             | Plain HTTP only redirects to the same page. Browsers then use HTTPS by themselves for a year                             |
+| Content           | Scripts only from the site itself, never inline. The page can't be shown inside another site                             |
+| Referrer and type | Other sites aren't told which page a visitor came from. Browsers don't guess file types                                  |
+| Caching           | API responses, downloads included, are never stored. Pages are checked again each time. Hashed files are kept for a year |
+| Other origins     | None. The app and its API share one address, and the API uses no cookies, so no other site is given access               |
+
+**Exceptions:**
+
+| Exception                         | Why                                                                   | Owner        |
+| --------------------------------- | --------------------------------------------------------------------- | ------------ |
+| Inline styles are allowed         | Angular adds each component's styles to the page                      | markhumaigne |
+| Fonts load from Google            | The design uses two of its fonts. Without them, system fonts are used | markhumaigne |
+| HTTPS isn't forced for subdomains | The parent domain has other sites, which decide for themselves        | markhumaigne |
+
+1. After the deploy, with the deployed commit checked out, compare the site with the policy. It only reads, and exits with 0 when nothing differs:
+
+   ```powershell
+   npm run edge:check -- https://<domain>
+   ```
+
+2. In a browser with the developer tools' Console open, sign in, check that the fonts look right, download a report made from a synthetic workbook, and sign out. The Console must not mention the Content Security Policy.
+3. Fix each difference, or add it to the exceptions with a reason and an owner.
+
+**Keep the output private.** In issues and pull requests, give only the review date, the overall outcome and follow-ups that don't describe the server.
 
 ## Use the calculator
 
@@ -727,7 +761,7 @@ npm run test:db -w backend
 # Real Sales Report: source comparisons, financial checks, export and HTTP workflow
 npm run test:sample -- --sales "C:/Users/Daveee/Downloads/Sales Report.xlsx"
 
-# Opens the production build at the sign-in page; needs npm run build and installed Google Chrome, no database
+# Opens the production build at the sign-in page, with nginx's security headers; needs npm run build and installed Google Chrome, no database
 npm run test:build
 
 # Desktop/mobile browser tests; installed Google Chrome required

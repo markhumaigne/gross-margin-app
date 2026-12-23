@@ -65,6 +65,13 @@ services:
       traefik.http.routers.gross-margin-app.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
       traefik.http.routers.gross-margin-app.tls: "true"
       traefik.http.routers.gross-margin-app.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-mytlschallenge}
+      # Plain HTTP only sends the browser to HTTPS. If Traefik already does that for every site, its
+      # own redirect comes first.
+      traefik.http.routers.gross-margin-app-http.rule: "Host(`${APP_DOMAIN}`)"
+      traefik.http.routers.gross-margin-app-http.entrypoints: ${TRAEFIK_HTTP_ENTRYPOINT:-web}
+      traefik.http.routers.gross-margin-app-http.middlewares: gross-margin-app-https
+      traefik.http.middlewares.gross-margin-app-https.redirectscheme.scheme: https
+      traefik.http.middlewares.gross-margin-app-https.redirectscheme.permanent: "true"
       traefik.http.services.gross-margin-app.loadbalancer.server.port: "80"
 
 networks:
