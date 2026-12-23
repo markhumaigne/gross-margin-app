@@ -19,6 +19,7 @@ backend/src/generated
 .tmp
 docs
 e2e
+e2e-build
 output
 sample-data
 release-reviews

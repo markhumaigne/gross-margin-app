@@ -90,6 +90,7 @@ For example, Support on PS price books involves:
 | Unit | `<file>.spec.ts` beside `<file>.ts` | `npm test` |
 | Needs the test database | `<file>.db.spec.ts` beside `<file>.ts` | `npm run test:db -w backend` |
 | Browser | `e2e/<feature>/<topic>.spec.ts` | `npm run test:e2e` |
+| The production build opens | `e2e-build/sign-in-page.spec.ts` | `npm run test:build`, after `npm run build` |
 
 - The runners find check files on their own, so a new check needs no registering:
   - `backend/test/unit.ts` loads `*.spec.ts` in `backend/src/` and `backend/scripts/`;
