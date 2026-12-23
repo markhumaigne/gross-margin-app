@@ -18,6 +18,7 @@
     "db:test:prepare": "ts-node --project tsconfig.json scripts/test-db.ts",
     "edge:check": "ts-node --project tsconfig.json scripts/edge-check.ts",
     "release:review": "ts-node --project tsconfig.json scripts/release-review.ts",
+    "release:verify": "ts-node --project tsconfig.json scripts/release-verify.ts",
     "test:db": "npm run db:test:prepare && ts-node --project tsconfig.json test/db.ts"
   },
   "dependencies": {

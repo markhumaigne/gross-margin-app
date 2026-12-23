@@ -16,6 +16,7 @@
     "test:sample": "npm run test:sample -w backend --",
     "logs:check": "npm run logs:check -w backend --",
     "release:review": "npm run release:review -w backend",
+    "release:verify": "npm run release:verify -w backend --",
     "format": "prettier --write frontend/src backend/src backend/scripts backend/test shared e2e e2e-build playwright.config.ts playwright.build.config.ts"
   },
   "devDependencies": {
