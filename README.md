@@ -172,6 +172,7 @@ On the server (Docker with Compose v2):
    git clone https://github.com/markhumaigne/gross-margin-app.git
    cd gross-margin-app/deploy
    cp .env.example .env
+   chmod 600 .env
    ```
 
    Fill in `.env`: the domain, the network, entrypoint and certificate resolver of the Traefik already on the server (`.env.example` shows how to find them), the Supabase pooler connection strings and a new `AUTH_SECRET`. Put each value in single quotes, so that a `$` in a password is kept.
@@ -195,7 +196,7 @@ On the server (Docker with Compose v2):
 
    This is `db:setup` (see **Database setup**) inside the API container: type the password twice, or press Enter to have one generated and shown once. Running it again changes nothing. If the database already has accounts, for example the demo accounts, see **Demo accounts in an existing installation**.
 
-After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. To read the API's log, run `docker compose logs -f api`.
+After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. Images built on the server have no build record, so **Checking the running release** reports them. To read the API's log, run `docker compose logs -f api`.
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
 - **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too. Traefik itself is not changed.
@@ -220,10 +221,11 @@ After that, each merge to `main` updates the server by itself once **Automatic d
 
 - **On every pull request:** it runs `npm test`, opens the production build at the sign-in page in Chrome (`npm run test:build`), and builds the three images, to check they still build. Nothing is deployed.
 - **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Then it signs in to the server over SSH and runs `deploy/update-server.sh` there:
-  1. `git pull`
-  2. pull the new images
+  1. pull the three images of the merged commit
+  2. put the clone at the same commit, so `compose.yaml` belongs to those images
   3. `docker compose up -d`, which runs `migrate` first, then waits for a healthy `api` before starting `web`
-  4. remove this app's old images
+  4. add the commit and the images' digests to `deploy/releases.log` on the server
+  5. remove this app's old images from the server; the registry keeps every release
 
 If the tests, the sign-in page or a build fail, the server isn't touched. If `migrate` fails or the API doesn't become healthy, the run fails and shows why. Merges deploy one at a time, in order.
 
@@ -258,7 +260,53 @@ After the first automatic deploy, remove the images the server built before: `do
 
 **Deploy again** without a new merge: Actions → **Test and deploy** → **Run workflow** on `main`.
 
-**Undo a deploy:** revert the pull request on GitHub (its **Revert** button) and merge the revert. That deploys the previous code. Migrations are not undone.
+### Going back to an earlier release
+
+This puts an earlier release's own images back, with its `compose.yaml`. Nothing is built or tested again, so it is quicker than a revert and gives exactly what ran before.
+
+**Rollback owner:** [markhumaigne](https://github.com/markhumaigne), who owns the repository and the server. The owner decides to go back, does it, and checks the result.
+
+1. Find the release: `tail deploy/releases.log` on the server lists the releases that started, newest last. The repository's **Deployments** page (production) has the older ones. Copy the full commit.
+2. On GitHub: Actions → **Test and deploy** → **Run workflow** on `main`, and paste the commit in the release field. If a deploy is still running, cancel it first: they run one at a time.
+3. Check the site: `https://<domain>/api/health`, sign in, and one calculation. Then check out that commit and do **Checking the running release** (below). If that commit is from before `release:verify` existed, compare the digests in `releases.log` instead.
+4. Revert the pull request that caused it before merging anything else: the next merge deploys the newest `main` again.
+
+If GitHub can't deploy, do it on the server, in `deploy/`:
+
+```bash
+git fetch
+git show origin/main:deploy/update-server.sh | DEPLOY_PATH="$PWD" RELEASE=<full commit> bash -s
+```
+
+- **Migrations are not undone.** The earlier release runs on the newer tables. That works while migrations only add things. Before merging one that removes or renames something the running release uses, plan how to go back.
+- **`deploy/.env` is not part of a release.** If a setting changed too, restore it by hand.
+- **Don't delete the images** of releases you may go back to from the repository's Packages.
+
+**Rehearse it** with Actions → **Rollback drill** → **Run workflow**, or `bash deploy/rollback-drill.sh` on a Linux computer with Docker. Never run it on the server. With the real update script and the released images, a new clone and a throwaway database, it deploys a release, deploys the one after it and goes back. Each time it checks the images, `compose.yaml`, the migrations, the health check and signing in. It also runs on every pull request that changes `deploy/`. It uses published releases, so it can't cover a migration that isn't merged yet.
+
+To undo the code as well, use the pull request's **Revert** button and merge the revert. That builds and deploys new images.
+
+### Checking the running release
+
+Do this after a change to `deploy/`, the `Dockerfile` or the server, and after going back. It compares what runs on the server with the approved release: the commit that is checked out, its images' build records in the registry, and its `compose.yaml`.
+
+```powershell
+git switch main
+git pull
+npm run release:verify -- <user>@<server> /home/<user>/gross-margin-app/deploy
+```
+
+This needs SSH access to the server, and Docker's command line on your computer, but not a running Docker there. It runs `deploy/release-snapshot.sh` on the server, which only reads. Of settings it reads the names, not the values. It checks that:
+
+- **the images** of `migrate`, `api` and `web` have the digests in the registry, and their build records name this commit
+- **the settings** are what `compose.yaml` and `deploy/.env` say now (Docker compares a hash, so no value is shown), and each container gets only the ones it needs
+- **access** is as approved in `backend/scripts/release-check.ts`: users, networks, ports, folders, memory limit and restarts, and that only its owner can read `deploy/.env`
+- **the migrations** of this release are all applied, the API is healthy and the site answers over HTTPS
+- **the release to go back to** is recorded, and the registry still has the same images
+
+The exit code is 0 when nothing differs. Fix each difference, or approve it as an exception with a reason, an owner and an end date. For the database's side, also run `db:access` (**Database roles**).
+
+**Keep the report private.** It is saved in `release-reviews/`, which is git-ignored: fill in the reviewer and the date, and store it where only the people responsible can read it. In issues and pull requests, give only the review date, the overall outcome and follow-ups that don't describe the server.
 
 ### Security review of a release
 
@@ -785,7 +833,7 @@ backend/src/database/               Prisma client, row mappers, locks and the de
 backend/src/requests/               Request size limits and where request bodies are read (sign-in's aside)
 backend/src/workbooks/              Workbook memory budget, the .xlsx reader that keeps to it, and the queue for workbook jobs
 backend/prisma/                     schema.prisma, migrations and the demo seed CLI (db:seed:demo)
-backend/scripts/                    Test schema preparation
+backend/scripts/                    Test schema preparation, and the release checks (release:review, release:verify)
 backend/test/                       Test runners and helpers, the reduced limits and the API that uses them, and the real Sales Report check (test:sample)
 frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
 frontend/test/                      Test runner for the shared/ and frontend/src checks (ts-node)

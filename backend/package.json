@@ -16,6 +16,7 @@
     "db:seed:demo": "ts-node --project tsconfig.json prisma/demo-seed.ts",
     "db:test:prepare": "ts-node --project tsconfig.json scripts/test-db.ts",
     "release:review": "ts-node --project tsconfig.json scripts/release-review.ts",
+    "release:verify": "ts-node --project tsconfig.json scripts/release-verify.ts",
     "test:db": "npm run db:test:prepare && ts-node --project tsconfig.json test/db.ts"
   },
   "dependencies": {

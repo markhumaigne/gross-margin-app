@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { IMAGES, inspectImage, output, PREFIX, ROOT, run } from './release-images';
 import {
   advisories,
   AuditReport,
@@ -21,9 +22,6 @@ import {
   Sbom,
 } from './release-inventory';
 
-const ROOT = join(__dirname, '../..');
-const IMAGES = ['migrate', 'api', 'web'];
-const PREFIX = process.env['RELEASE_IMAGES'] || 'ghcr.io/markhumaigne/gross-margin-app';
 const PACKAGE_FILES = [
   'package-lock.json',
   'package.json',
@@ -31,33 +29,12 @@ const PACKAGE_FILES = [
   'frontend/package.json',
 ];
 
-function run(command: string, args: string[]) {
-  const result = spawnSync(command, args, {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  if (result.error) throw new Error(`Could not run ${command}: ${result.error.message}`);
-  return result;
-}
-
-function output(command: string, args: string[], problem: string): string {
-  const { status, stdout, stderr } = run(command, args);
-  if (status !== 0) throw new Error(`${problem}\n${stderr.trim()}`);
-  return stdout.trim();
-}
-
 function image(name: string, commit: string) {
-  const ref = `${PREFIX}-${name}:${commit}`;
-  const inspect = (format: string) =>
-    output(
-      'docker',
-      ['buildx', 'imagetools', 'inspect', ref, '--format', format],
-      `Could not read ${ref}. Is this commit released (its "Test and deploy" run on main finished)?`,
-    );
-  const { digest } = JSON.parse(inspect('{{json .Manifest}}')) as { digest: string };
-  const sbom = (JSON.parse(inspect('{{json .SBOM}}')) as { SPDX?: Sbom } | null)?.SPDX;
-  if (!sbom) throw new Error(`${ref} has no component list: it was built before this review.`);
+  const read = (format: string) => JSON.parse(inspectImage(name, commit, format)) as unknown;
+  const { digest } = read('{{json .Manifest}}') as { digest: string };
+  const sbom = (read('{{json .SBOM}}') as { SPDX?: Sbom } | null)?.SPDX;
+  if (!sbom)
+    throw new Error(`The ${name} image has no component list: it was built before this review.`);
   return { name, ref: `${PREFIX}-${name}@${digest}`, sbom };
 }
 

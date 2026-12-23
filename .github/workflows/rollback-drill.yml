@@ -1,0 +1,32 @@
+# Rehearses a deploy and going back to the release before it, on GitHub's own temporary machine: a
+# new clone, a throwaway database and made-up settings. It uses no secrets and doesn't reach the
+# server (README, "Going back to an earlier release").
+name: Rollback drill
+
+on:
+  pull_request:
+    paths: ['deploy/**', '.github/workflows/rollback-drill.yml']
+  workflow_dispatch:
+    inputs:
+      earlier:
+        description: The release to go back to (full commit). Empty uses the two newest releases.
+        type: string
+      later:
+        description: The release after it (full commit)
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    name: Deploy, then go back
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the drill
+        env:
+          EARLIER: ${{ inputs.earlier }}
+          LATER: ${{ inputs.later }}
+        run: bash deploy/rollback-drill.sh "$EARLIER" "$LATER"

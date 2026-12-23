@@ -3,13 +3,20 @@
 # A merge to main (or "Run workflow" on main): the same, then the images are pushed to GitHub's
 # container registry and the server pulls them and restarts. See "Automatic deploys" in the README
 # for the repository secrets the deploy needs.
+# "Run workflow" on main with a release filled in: nothing is built, and the server goes back to that
+# release's images (README, "Going back to an earlier release").
 name: Test and deploy
+run-name: ${{ inputs.release && format('Go back to {0}', inputs.release) || '' }}
 
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release:
+        description: To go back, the earlier release's full commit. Empty deploys the newest main.
+        type: string
 
 # On main, runs go one at a time in merge order, so each deploy gets the images its own run built.
 # On a pull request, a newer push cancels the older run.
@@ -27,6 +34,7 @@ env:
 jobs:
   test:
     name: Unit tests
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +48,7 @@ jobs:
   # Unit tests and a finished build don't show whether the app starts, so this opens it.
   opens:
     name: Open the sign-in page
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -124,7 +133,10 @@ jobs:
   deploy:
     name: Deploy to the server
     needs: images
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Going back skips the build, so this can't rely on the default "every job before it succeeded".
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      (needs.images.result == 'success' || (inputs.release && needs.images.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -153,6 +165,7 @@ jobs:
       - name: Update the server
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE: ${{ inputs.release || github.sha }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
@@ -160,8 +173,8 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The settings and the script go over stdin, so the token never shows in a process list.
           {
-            printf 'DEPLOY_PATH=%q\nREGISTRY_USER=%q\nREGISTRY_TOKEN=%q\n' \
-              "$DEPLOY_PATH" "$GITHUB_ACTOR" "$REGISTRY_TOKEN"
+            printf 'DEPLOY_PATH=%q\nRELEASE=%q\nREGISTRY_USER=%q\nREGISTRY_TOKEN=%q\n' \
+              "$DEPLOY_PATH" "$RELEASE" "$GITHUB_ACTOR" "$REGISTRY_TOKEN"
             cat deploy/update-server.sh
           } | ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
