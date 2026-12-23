@@ -418,6 +418,15 @@ test('Calculate options have their own limit: exactly the limit is read, one byt
     assert.equal(refused.body.message, tooLargeMessage('calculateOptions', SMALL));
   }));
 
+test('Calculate without settings says that the configuration is missing', () =>
+  withApp(SMALL, async (app) => {
+    const response = await calculateFixture(app, authorize(app), (text) =>
+      JSON.stringify({ sales: JSON.parse(text).sales }),
+    );
+    assert.equal(response.status, 400);
+    assert.match(response.body.message, /^Invalid configuration: /);
+  }));
+
 test('A request that is not allowed is refused before its body is read', () =>
   withApp(SMALL, async (app) => {
     const server = app.getHttpServer();

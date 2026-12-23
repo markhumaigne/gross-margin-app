@@ -260,6 +260,33 @@ After the first automatic deploy, remove the images the server built before: `do
 
 **Undo a deploy:** revert the pull request on GitHub (its **Revert** button) and merge the revert. That deploys the previous code. Migrations are not undone.
 
+### Security review of a release
+
+Once a month, and after a release that changes a package or a base image, compare what is deployed with current security advisories. Dependabot opens the month's update pull requests as the reminder (`.github/dependabot.yml`).
+
+1. When the release's **Test and deploy** run has finished, check out that commit and collect its components. This needs Docker's command line, but not a running Docker:
+
+   ```powershell
+   git switch main
+   git pull
+   npm run release:review
+   ```
+
+   It saves a dated folder in `release-reviews/`:
+
+   | File             | What it has                                                                                             |
+   | ---------------- | ------------------------------------------------------------------------------------------------------- |
+   | `components.csv` | Every component: its version, runtime or build and test, the images it ships in, and where it came from |
+   | `advisories.csv` | Each npm advisory, what is shipped first, with empty columns for the decision, owner and target date    |
+   | `release.json`   | The date, the commit and the images' digests                                                            |
+   | The rest         | The full npm report and each image's component list                                                     |
+
+2. Run the three `docker scout cves` commands it prints, for the operating systems, Node and nginx. They need a Docker account (`docker login`). For SheetJS, which npm doesn't cover, read [its advisories](https://cdn.sheetjs.com/advisories/).
+3. For each advisory, fill in an owner and a target date, or an exception with its reason and the date it ends.
+4. Make the updates in a pull request: `npm audit fix`, or `overrides` in `package.json` for a package that another one holds back. Remove an override once that package has caught up. From npm 12, add `--allow-remote=root`, because SheetJS isn't in the npm registry. Run `npm test`, `npm run test:db -w backend` and `npm run test:e2e`. **Run workflow** on `main` rebuilds the images with current base images when no package changed.
+
+**Keep the folder private.** It is git-ignored, and this repository is public: store it where only the people responsible can read it. In issues and pull requests, give only the review date, the overall outcome and follow-ups that name no component.
+
 ## Use the calculator
 
 1. Upload a Sales Report (.xlsx or .xls, up to 10 MB). If it is too large to process, the message says how to split it, for example into shorter date ranges; upload and calculate each part.

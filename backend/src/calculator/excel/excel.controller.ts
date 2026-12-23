@@ -56,7 +56,7 @@ const selectionSchema = z
     sheet: z.string().min(1).max(200),
     headerRow: z.number().int().min(1).max(50),
     mapping: z
-      .record(z.string().max(200))
+      .record(z.string(), z.string().max(200))
       .refine((v) => Object.keys(v).length <= Object.keys(FIELDS).length),
     costBasis: z.enum(['auto', 'unit', 'line']).optional(),
     paymentScope: z.enum(['invoice', 'line']).optional(),
@@ -162,7 +162,7 @@ export class ExcelController {
         input = z
           .object({
             sales: selectionSchema,
-            configuration: z.unknown(),
+            configuration: z.unknown().optional(),
             priceSupport: priceSupportSchema.optional(),
           })
           .strict()
