@@ -44,8 +44,10 @@
     "@types/multer": "^2.0.0",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
+    "@types/semver": "^7.8.0",
     "@types/supertest": "^6.0.3",
     "prisma": "7.10.1",
+    "semver": "^7.8.6",
     "supertest": "^7.1.0",
     "ts-node": "^10.9.2",
     "typescript": "~5.9.3"

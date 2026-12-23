@@ -272,7 +272,7 @@ Once a month, and after a release that changes a package or a base image, compar
    npm run release:review
    ```
 
-   It saves a dated folder in `release-reviews/`:
+   It saves a folder in `release-reviews/`, named after the date, time and commit. Running it again makes a new folder, so decisions already filled in are kept:
 
    | File             | What it has                                                                                             |
    | ---------------- | ------------------------------------------------------------------------------------------------------- |
