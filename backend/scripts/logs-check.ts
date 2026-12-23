@@ -23,8 +23,8 @@ const secret = (name: string) => `${mark}-${name}-${randomBytes(12).toString('he
 const PASSWORDS = {
   admin: secret('admin-pw'),
   wrong: secret('wrong-pw'),
-  // Typed into the username field by mistake.
-  misplaced: secret('misplaced') + ' !',
+  // Typed into a username field by mistake. Accounts refuses more than 32 characters unlogged.
+  misplaced: `${mark}!${randomBytes(8).toString('hex')}`,
   newAccount: secret('new-pw'),
   apiRole: secret('api-role-pw'),
   owner: secret('owner-pw'),
@@ -126,10 +126,15 @@ function salesReport(): Blob {
 /** Uses the app as people do, and as they do by mistake. Returns the session tokens it was given. */
 async function useTheApp(site: string): Promise<string[]> {
   const tokens: string[] = [];
-  const call = async (status: number, path: string, body?: unknown): Promise<Response> => {
+  const call = async (
+    status: number,
+    path: string,
+    body?: unknown,
+    method = body === undefined ? 'GET' : 'POST',
+  ): Promise<Response> => {
     const form = body instanceof FormData;
     const response = await fetch(site + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: {
         ...(tokens.length ? { Authorization: 'Bearer ' + tokens[0] } : {}),
         ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
@@ -171,7 +176,12 @@ async function useTheApp(site: string): Promise<string[]> {
   await call(201, '/api/excel/export', await calculated.json());
 
   const account = { username: USERNAMES.other, displayName: 'Synthetic Person', role: 'admin' };
-  await call(201, '/api/users', { ...account, password: PASSWORDS.newAccount });
+  const created = await call(201, '/api/users', { ...account, password: PASSWORDS.newAccount });
+  const users = (await created.json()) as { id: string; username: string }[];
+  const other = users.find((u) => u.username === USERNAMES.other);
+  const misplaced = { username: PASSWORDS.misplaced };
+  await call(400, '/api/users', { ...account, ...misplaced, password: PASSWORDS.newAccount });
+  await call(400, `/api/users/${other?.id}/username`, misplaced, 'PATCH');
   await call(200, '/activity?account=' + ACCOUNT_ID);
   await call(200, '/api/activity/search', { person: USERNAMES.other, record: FILE });
   await call(200, '/api/activity/export', { person: USERNAMES.admin });

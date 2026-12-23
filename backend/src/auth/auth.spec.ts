@@ -7,11 +7,14 @@ import { test } from '../../../shared/testing/harness';
 import { authorize, captureActivity } from '../../test/helpers';
 import { createApplication } from '../create-app';
 import { AccountsRepository } from '../accounts/accounts.repository';
-import { NOT_A_USERNAME } from './auth.service';
 import { TokenService } from './token.service';
 import { SignInLimiter } from './sign-in-limiter';
 import { ActivityLogService } from '../activity/activity-log.service';
-import { SIGN_IN_MESSAGES, UserAccount } from '../../../shared/accounts/user-accounts';
+import {
+  NOT_A_USERNAME,
+  SIGN_IN_MESSAGES,
+  UserAccount,
+} from '../../../shared/accounts/user-accounts';
 
 const admin: UserAccount = {
   id: 'u-1',

@@ -477,7 +477,7 @@ Everything that keeps a record of what people do, copies included. None of it is
 
 | Log | What it keeps | Who can read or export it | How long |
 | --- | --- | --- | --- |
-| Activity log | See **Activity log**. A tried username that no account could have is left out: it is often a password typed into the wrong field. A password that could be a username can't be told apart and is kept; only Admins see it. | In the app, by role; everyone can export what they see, and each export is logged. In the database, the members of the Supabase project. | 60 days (a setting) |
+| Activity log | See **Activity log**. Text typed as a username, at sign-in or on **Accounts**, is left out when no account could have it: it is often a password typed into the wrong field. A password that could be a username can't be told apart and is kept. At sign-in only Admins see it. | In the app, by role; everyone can export what they see, and each export is logged. In the database, the members of the Supabase project. | 60 days (a setting) |
 | Exports of the activity log | The entries the person saw | Whoever has the file | Until someone deletes the file |
 | Database backups | The whole database, with activity log entries that the app has deleted since | Members of the Supabase project | By plan: 7 days on Pro, 14 on Team, up to 30 on Enterprise, or as set for point-in-time recovery |
 | Supabase's own logs | Connections, and failed queries without their values | Members of the Supabase project | By plan: 1 day on Free, 7 on Pro, 28 on Team, 90 on Enterprise |
@@ -490,6 +490,14 @@ Everything that keeps a record of what people do, copies included. None of it is
 **Keeping and deleting.** An activity log entry is gone everywhere once the 60 days and the backups' days have both passed, except in exports. Delete an export when its audit is done. The containers' logs are limited by size, not by age: a deploy that changes a container deletes its log. If a log still goes back more than 60 days at a review, `docker compose up -d --force-recreate` in `deploy/` starts new ones; it also restarts the app, so choose a quiet moment.
 
 **Checking.** `npm run logs:check` starts the app on your computer with Docker, a throwaway database and a Traefik that logs every request. It uses the app with made-up records, makes it fail in a few ways, and then looks for those records in every log. It never touches the server. Run it after a change to logging, to `deploy/`, or to what the browser puts in an address.
+
+**Entries from before this rule.** Until the release of issue #41, the activity log kept whatever was typed as a username. Those entries can't be changed, so they stay for the 60 days, and longer in backups and exports. Once, right after that release is deployed, sign in as an Admin and open **Activity log**:
+
+1. Set **Action** to **Failed sign-in**. Look at the entries with "—" as the role: they match no account, and show what was typed.
+2. Set **Result** to **Refused**, and **Action** to **Created account**, then to **Changed username**. Those entries show the username that was typed.
+3. If one shows a password, or almost one, reset that person's password. Who it was is often clear from the sign-in just after it. If they use it anywhere else, they should change it there too.
+4. Delete exports that have such an entry.
+5. Note the date of the deploy with the review: the table above is true for entries from then on. This part can be removed from the README once those 60 days and the backups' days have passed.
 
 **Reviewing the live logs**, when a service is added or changed, and at least every three months:
 

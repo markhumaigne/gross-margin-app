@@ -10,6 +10,7 @@ import { SignInLimiter } from '../auth/sign-in-limiter';
 import { TokenService } from '../auth/token.service';
 import type { PrismaService } from '../database/prisma.service';
 import { SEED_USERS } from '../../../shared/accounts/seed';
+import { NOT_A_USERNAME } from '../../../shared/accounts/user-accounts';
 
 const service = (db: unknown) => {
   const prisma = db as PrismaService;
@@ -162,6 +163,42 @@ test('two accounts changed to the same username at once: one is refused', async 
     assert.equal((refused.reason as Error).message, 'Username "maria" is already taken.');
     const named = await db.user.count({ where: { username: 'maria' } });
     assert.equal(named, 1);
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('a password typed as a username on Accounts is refused and stays out of the activity log', async () => {
+  const db = await freshDb();
+  try {
+    const { accounts, repository } = service(db);
+    const admin = (await repository.findById('u-1'))!;
+    const typed = 'S3cret! phrase';
+    const refused = (e: { status?: number }) => e.status === 400;
+    const draft = { displayName: 'Maria', password: 'Maria12345!', role: 'admin' as const };
+    await assert.rejects(accounts.add(admin, { ...draft, username: typed }), refused);
+    await assert.rejects(accounts.changeUsername(admin, 'u-2', typed), refused);
+    // A username that is only taken is still named.
+    await assert.rejects(accounts.add(admin, { ...draft, username: 'accounting' }), refused);
+
+    const entries = await db.activityLog.findMany({
+      where: { result: 'refused' },
+      orderBy: { id: 'desc' },
+      take: 3,
+    });
+    assert.deepEqual(
+      entries.reverse().map((e) => [e.targets, e.summary]),
+      [
+        [[NOT_A_USERNAME], `Account ${NOT_A_USERNAME} (Maria), Admin`],
+        [
+          ['accounting', NOT_A_USERNAME],
+          `Account accounting (Demo Accountant): username accounting → ${NOT_A_USERNAME}`,
+        ],
+        [['accounting'], 'Account accounting (Maria), Admin'],
+      ],
+    );
+    const everything = JSON.stringify(entries, (_, v) => (typeof v === 'bigint' ? `${v}` : v));
+    assert.ok(!everything.includes(typed));
   } finally {
     await db.$disconnect();
   }

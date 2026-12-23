@@ -9,7 +9,7 @@ import {
 import bcrypt from 'bcryptjs';
 import type { LoginResponse } from '../../../shared/accounts/api';
 import {
-  checkUsername,
+  loggableUsername,
   SIGN_IN_MESSAGES,
   signInLimitedMessage,
 } from '../../../shared/accounts/user-accounts';
@@ -20,9 +20,6 @@ import { TokenService } from './token.service';
 
 /** Compared against when the username is unknown, so that case costs the same as a wrong password. */
 const DUMMY_HASH = '$2b$12$bF5rlo/.iwlBygSZ29TB6uLSDV/x78wYVAL4ygzB8VjiSXmV8CR.i';
-
-/** What the log keeps instead of a tried username that no account could have. */
-export const NOT_A_USERNAME = '(not a username)';
 
 /** 429 during a sign-in cooldown; `retryAfter` (seconds) becomes the Retry-After header. */
 export class SignInLimitedException extends HttpException {
@@ -105,13 +102,9 @@ export class AuthService {
     return { found, matches };
   }
 
-  /**
-   * The username that was tried, for an attempt that matches no account. Text that can't be a
-   * username is left out: it is often a password typed into the wrong field.
-   */
+  /** The username that was tried, for an attempt that matches no account. */
   private unknown(username: string): ActivityActor {
-    const tried = checkUsername(username) === null ? username.trim() : NOT_A_USERNAME;
-    return { id: null, username: tried, name: '', role: null };
+    return { id: null, username: loggableUsername(username), name: '', role: null };
   }
 
   private failed(actor: ActivityActor, reason: string): Promise<void> {

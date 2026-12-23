@@ -99,6 +99,17 @@ export function checkUsername(username: string): string | null {
     : 'Username must be 3–32 letters, numbers, dots, dashes or underscores.';
 }
 
+/** What the activity log keeps instead of typed text that no account could have as its username. */
+export const NOT_A_USERNAME = '(not a username)';
+
+/**
+ * A typed username as the activity log may keep it. Text that can't be a username is left out: it is
+ * often a password typed into the wrong field.
+ */
+export function loggableUsername(typed: string): string {
+  return checkUsername(typed) === null ? typed.trim() : NOT_A_USERNAME;
+}
+
 /** Why `name` can't be an account's name, or null. */
 export function checkName(name: string): string | null {
   const trimmed = name.trim();

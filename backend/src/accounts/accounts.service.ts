@@ -23,6 +23,7 @@ import {
   changeRole,
   changeUsername,
   checkPasswordReset,
+  loggableUsername,
   NewUserDraft,
   renameUser,
   resignUser,
@@ -83,7 +84,7 @@ export class AccountsService {
   async add(actor: UserAccount, draft: NewUserDraft): Promise<UserAccount[]> {
     // Hashed before the transaction opens: cost 12 is slow and must not hold the lock.
     const passwordHash = await bcrypt.hash(draft.password, BCRYPT_COST);
-    const username = draft.username.trim();
+    const username = loggableUsername(draft.username);
     return this.mutate(
       actor,
       {
@@ -154,7 +155,7 @@ export class AccountsService {
    * signed out.
    */
   changeUsername(actor: UserAccount, targetId: string, username: string): Promise<UserAccount[]> {
-    const wanted = username.trim();
+    const wanted = loggableUsername(username);
     return this.mutate(
       actor,
       {
