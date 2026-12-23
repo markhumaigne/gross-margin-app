@@ -218,14 +218,14 @@ After that, each merge to `main` updates the server by itself once **Automatic d
 
 `.github/workflows/deploy.yml` (**Test and deploy** in the repository's Actions tab):
 
-- **On every pull request:** it runs `npm test` and builds the three images, to check they still build. Nothing is deployed.
+- **On every pull request:** it runs `npm test`, opens the production build at the sign-in page in Chrome (`npm run test:build`), and builds the three images, to check they still build. Nothing is deployed.
 - **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Then it signs in to the server over SSH and runs `deploy/update-server.sh` there:
   1. `git pull`
   2. pull the new images
   3. `docker compose up -d`, which runs `migrate` first, then waits for a healthy `api` before starting `web`
   4. remove this app's old images
 
-If the tests or a build fail, the server isn't touched. If `migrate` fails or the API doesn't become healthy, the run fails and shows why. Merges deploy one at a time, in order.
+If the tests, the sign-in page or a build fail, the server isn't touched. If `migrate` fails or the API doesn't become healthy, the run fails and shows why. Merges deploy one at a time, in order.
 
 Every deploy restarts the API. The site is unavailable for up to a minute, and anyone in the middle of a calculation has to calculate again before downloading. Merge when nobody is working on a report. New migrations run against the live database as soon as the pull request is merged.
 
@@ -715,7 +715,7 @@ Previews, calculations, report downloads, settings imports and exports, and acti
 
 ## Tests
 
-`npm test` and `npm run build` need no database. `npm run test:db` and `npm run test:e2e` need the test schema from **Test database** above.
+`npm test`, `npm run build` and `npm run test:build` need no database. `npm run test:db` and `npm run test:e2e` need the test schema from **Test database** above.
 
 ```powershell
 npm test
@@ -726,6 +726,9 @@ npm run test:db -w backend
 
 # Real Sales Report: source comparisons, financial checks, export and HTTP workflow
 npm run test:sample -- --sales "C:/Users/Daveee/Downloads/Sales Report.xlsx"
+
+# Opens the production build at the sign-in page; needs npm run build and installed Google Chrome, no database
+npm run test:build
 
 # Desktop/mobile browser tests; installed Google Chrome required
 npm run test:e2e
@@ -787,6 +790,7 @@ backend/test/                       Test runners and helpers, the reduced limits
 frontend/src/app/core/              Shell, sign-in and access-denied pages, auth, guards, API and download helpers
 frontend/test/                      Test runner for the shared/ and frontend/src checks (ts-node)
 e2e/                                Playwright fixtures and helpers
+e2e-build/                          The check that the production build opens (test:build)
 sample-data/                        Instructions; private files are not bundled
 Dockerfile, deploy/                 Docker images, the Compose file and nginx settings (Deploying with Docker)
 ```
