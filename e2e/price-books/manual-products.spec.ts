@@ -63,6 +63,8 @@ test('manual products retain all fields through save, edit, duplicate, and remov
   await expect(row).toContainText('Updated monitor');
   await expect(row).toContainText('₱875.00');
   await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  // The original shows the same row, so wait for the copy: opening it would override an early Edit.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Manual prices (copy)');
   await expect(row).toContainText('Updated monitor');
   await page.getByRole('link', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Remove 001-CUSTOM', exact: true }).click();
