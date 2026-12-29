@@ -155,7 +155,16 @@ jobs:
       contents: read
       # The server pulls the images with this run's token, which stops working when the run ends.
       packages: read
+      # Shows Google that this is this repository's deploy, so no Google key is stored on GitHub.
+      id-token: write
     env:
+      # SSH is closed to the internet: the connection goes through Google's Identity-Aware Proxy
+      # (IAP) to the VM below. DEPLOY_HOST is only the name in DEPLOY_KNOWN_HOSTS.
+      DEPLOY_GCP_PROJECT: ${{ secrets.DEPLOY_GCP_PROJECT }}
+      DEPLOY_GCP_ZONE: ${{ secrets.DEPLOY_GCP_ZONE }}
+      DEPLOY_GCP_INSTANCE: ${{ secrets.DEPLOY_GCP_INSTANCE }}
+      DEPLOY_GCP_PROVIDER: ${{ secrets.DEPLOY_GCP_PROVIDER }}
+      DEPLOY_GCP_SERVICE_ACCOUNT: ${{ secrets.DEPLOY_GCP_SERVICE_ACCOUNT }}
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
       DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -166,7 +175,9 @@ jobs:
       - name: Check the deploy secrets
         run: |
           missing=()
-          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+          for name in DEPLOY_GCP_PROJECT DEPLOY_GCP_ZONE DEPLOY_GCP_INSTANCE DEPLOY_GCP_PROVIDER \
+            DEPLOY_GCP_SERVICE_ACCOUNT DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_SSH_KEY \
+            DEPLOY_KNOWN_HOSTS; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -174,6 +185,12 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v7
+      - name: Sign in to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.DEPLOY_GCP_PROVIDER }}
+          service_account: ${{ env.DEPLOY_GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
       - name: Update the server
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -183,11 +200,15 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # ssh runs this for its connection, in a shell that fills in the names, and still checks the
+          # server's own host key through it.
+          tunnel='gcloud compute start-iap-tunnel "$DEPLOY_GCP_INSTANCE" %p --listen-on-stdin'
+          tunnel+=' --project="$DEPLOY_GCP_PROJECT" --zone="$DEPLOY_GCP_ZONE" --verbosity=error'
           # The settings and the script go over stdin, so the token never shows in a process list.
           {
             printf 'DEPLOY_PATH=%q\nRELEASE=%q\nREGISTRY_USER=%q\nREGISTRY_TOKEN=%q\n' \
               "$DEPLOY_PATH" "$RELEASE" "$GITHUB_ACTOR" "$REGISTRY_TOKEN"
             cat deploy/update-server.sh
           } | ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
-            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o ProxyCommand="$tunnel" \
             "$DEPLOY_USER@$DEPLOY_HOST" bash -s

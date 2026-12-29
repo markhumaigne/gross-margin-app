@@ -221,7 +221,7 @@ After that, each merge to `main` updates the server by itself once **Automatic d
 `.github/workflows/deploy.yml` (**Test and deploy** in the repository's Actions tab):
 
 - **On every pull request:** it runs `npm test`, opens the production build at the sign-in page in Chrome (`npm run test:build`), and builds the three images, to check they still build. Nothing is deployed.
-- **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Then it signs in to the server over SSH and runs `deploy/update-server.sh` there:
+- **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Then it signs in to the server over SSH, through Google's Identity-Aware Proxy (IAP), and runs `deploy/update-server.sh` there:
   1. pull the three images of the merged commit
   2. put the clone at the same commit, so `compose.yaml` belongs to those images
   3. `docker compose up -d`, which runs `migrate` first, then waits for a healthy `api` before starting `web`
@@ -242,20 +242,59 @@ Every deploy restarts the API. The site is unavailable for up to a minute, and a
 
    Add the contents of `gross-margin-deploy.pub` as a new line in `~/.ssh/authorized_keys` of the server account that runs the app. That account must be able to run `docker` without `sudo` (be in the `docker` group) and `git pull` in the clone.
 
-2. **Add the repository secrets** (GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret):
+2. **Let GitHub's deploys through IAP.** The server's SSH port is closed to the internet, so the deploy signs in to Google Cloud as a service account that can only open a tunnel to this VM. No Google key is stored: Google checks that the request comes from this repository's `main` and its `production` environment. Someone who manages the Google Cloud project runs this once, in [Cloud Shell](https://shell.cloud.google.com):
 
-   | Secret               | Value                                                                                    |
-   | -------------------- | ---------------------------------------------------------------------------------------- |
-   | `DEPLOY_HOST`        | The server's address, e.g. `203.0.113.10`                                                |
-   | `DEPLOY_USER`        | The server account from step 1                                                           |
-   | `DEPLOY_PATH`        | The clone's `deploy` folder on the server, e.g. `/home/<user>/gross-margin-app/deploy`   |
-   | `DEPLOY_SSH_KEY`     | The whole contents of `gross-margin-deploy` (the private key, without `.pub`)            |
-   | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan <server address>`, so GitHub can tell it's your server        |
-   | `DEPLOY_PORT`        | Only if SSH doesn't use port 22                                                          |
+   ```bash
+   PROJECT=<project ID>
+   ZONE=<the VM's zone>
+   VM=<the VM's name>
+   REPO_ID=<the repository's number: gh api repos/markhumaigne/gross-margin-app --jq .id>
+   ACCOUNT="github-deploy@$PROJECT.iam.gserviceaccount.com"
 
-   With the GitHub CLI, from the folder holding the key: `gh secret set DEPLOY_SSH_KEY < gross-margin-deploy` and `ssh-keyscan <server address> | gh secret set DEPLOY_KNOWN_HOSTS`. Then delete the private key file from your computer: GitHub keeps the only copy it needs.
+   gcloud config set project "$PROJECT"
+   gcloud services enable iap.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
 
-3. **GitHub must reach the server over SSH**: the server's SSH port has to be open to the internet. If it only accepts connections from certain addresses, automatic deploys won't work.
+   gcloud iam service-accounts create github-deploy --display-name="GitHub deploys"
+   gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+   gcloud iam workload-identity-pools providers create-oidc gross-margin-app \
+     --location=global --workload-identity-pool=github \
+     --issuer-uri="https://token.actions.githubusercontent.com" \
+     --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+     --attribute-condition="assertion.repository_id == '$REPO_ID' && assertion.ref == 'refs/heads/main' && assertion.environment == 'production'"
+
+   # This repository's deploys may act as the service account, which may look up this VM.
+   POOL=$(gcloud iam workload-identity-pools describe github --location=global --format="value(name)")
+   gcloud iam service-accounts add-iam-policy-binding "$ACCOUNT" --role=roles/iam.workloadIdentityUser \
+     --member="principalSet://iam.googleapis.com/$POOL/attribute.repository_id/$REPO_ID"
+   gcloud compute instances add-iam-policy-binding "$VM" --zone="$ZONE" --role=roles/compute.viewer \
+     --member="serviceAccount:$ACCOUNT"
+
+   # The two values for step 3.
+   echo "DEPLOY_GCP_SERVICE_ACCOUNT: $ACCOUNT"
+   echo "DEPLOY_GCP_PROVIDER: $POOL/providers/gross-margin-app"
+   ```
+
+   Then let the service account open the tunnel: Google Cloud console → Security → Identity-Aware Proxy → **SSH and TCP resources** → select the VM → **Add principal** → the service account, with the role **IAP-secured Tunnel User**. The VM's firewall must allow SSH from `35.235.240.0/20`, the addresses IAP connects from.
+
+3. **Add the secrets** (GitHub → the repository → Settings → Environments → **production** → Add environment secret):
+
+   | Secret                       | Value                                                                                  |
+   | ---------------------------- | -------------------------------------------------------------------------------------- |
+   | `DEPLOY_GCP_PROJECT`         | The Google Cloud project's ID                                                          |
+   | `DEPLOY_GCP_ZONE`            | The VM's zone                                                                          |
+   | `DEPLOY_GCP_INSTANCE`        | The VM's name                                                                          |
+   | `DEPLOY_GCP_PROVIDER`        | From step 2, `projects/<number>/locations/global/workloadIdentityPools/...`            |
+   | `DEPLOY_GCP_SERVICE_ACCOUNT` | From step 2, `github-deploy@<project ID>.iam.gserviceaccount.com`                      |
+   | `DEPLOY_HOST`                | The server's name in `DEPLOY_KNOWN_HOSTS`, e.g. `203.0.113.10`. Nothing connects to it |
+   | `DEPLOY_USER`                | The server account from step 1                                                         |
+   | `DEPLOY_PATH`                | The clone's `deploy` folder on the server, e.g. `/home/<user>/gross-margin-app/deploy` |
+   | `DEPLOY_SSH_KEY`             | The whole contents of `gross-margin-deploy` (the private key, without `.pub`)          |
+   | `DEPLOY_KNOWN_HOSTS`         | The server's host keys, so GitHub can tell it's your server (below)                    |
+   | `DEPLOY_PORT`                | Only if SSH doesn't use port 22                                                        |
+
+   For `DEPLOY_KNOWN_HOSTS`, run this on the server, with the value of `DEPLOY_HOST` filled in: `ssh-keyscan localhost | sed 's/^localhost/<DEPLOY_HOST>/'`.
+
+   With the GitHub CLI, from the folder holding the key: `gh secret set DEPLOY_SSH_KEY --env production < gross-margin-deploy`. Then delete the private key file from your computer: GitHub keeps the only copy it needs.
 
 After the first automatic deploy, remove the images the server built before: `docker image rm gross-margin-app/migrate gross-margin-app/api gross-margin-app/web`.
 
@@ -307,7 +346,7 @@ git pull
 npm run release:verify -- <user>@<server> /home/<user>/gross-margin-app/deploy
 ```
 
-This needs SSH access to the server, and Docker's command line on your computer, but not a running Docker there. It runs `deploy/release-snapshot.sh` on the server, which only reads. Of settings it reads the names, not the values. It checks that:
+This needs SSH access to the server, and Docker's command line on your computer, but not a running Docker there. With SSH only through IAP, open the tunnel first (`gcloud compute start-iap-tunnel <VM> 22 --local-host-port=localhost:2222 --zone=<zone> --project=<project ID>`), add a `Host` to `~/.ssh/config` with `HostName localhost`, `Port 2222`, the `User` and the `IdentityFile`, and give that `Host` instead of `<user>@<server>`. It runs `deploy/release-snapshot.sh` on the server, which only reads. Of settings it reads the names, not the values. It checks that:
 
 - **the images** of `migrate`, `api` and `web` have the digests in the registry, and their build records name this commit
 - **the settings** are what `compose.yaml` and `deploy/.env` say now (Docker compares a hash, so no value is shown), and each container gets only the ones it needs
