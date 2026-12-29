@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { Client } from 'pg';
 import { test } from '../../../shared/testing/harness';
 import { freshDb } from '../../test/db-helpers';
@@ -11,7 +12,7 @@ import { AuthService } from '../auth/auth.service';
 import { SignInLimiter } from '../auth/sign-in-limiter';
 import { TokenService } from '../auth/token.service';
 import type { PrismaClient } from '../generated/prisma/client';
-import type { PrismaService } from '../database/prisma.service';
+import { createPrismaClient, type PrismaService } from '../database/prisma.service';
 import { PricingRepository } from '../price-books/pricing.repository';
 import { PricingService } from '../price-books/pricing.service';
 import { draftFromBook } from '../../../shared/price-books/price-books';
@@ -118,6 +119,57 @@ test('the cleanup deletes only entries older than the retention setting', async 
     assert.equal(await db.activityLog.findUnique({ where: { id: old.id } }), null);
     assert.ok(await db.activityLog.findUnique({ where: { id: recent.id } }));
   } finally {
+    await db.$disconnect();
+  }
+});
+
+/** The test database at a new address, where each new connection takes `delayMs` to open. */
+async function slowToConnect(delayMs: number) {
+  const target = new URL(TEST_DB.databaseUrl);
+  const sockets = new Set<Socket>();
+  const track = (socket: Socket) => {
+    sockets.add(socket);
+    socket.on('error', () => socket.destroy());
+    socket.on('close', () => sockets.delete(socket));
+    return socket;
+  };
+  const server = createServer((client) => {
+    track(client);
+    setTimeout(() => {
+      if (client.destroyed) return;
+      const database = track(connect(Number(target.port || 5432), target.hostname));
+      client.pipe(database).pipe(client);
+    }, delayMs);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = new URL(target);
+  url.hostname = '127.0.0.1';
+  url.port = String((server.address() as AddressInfo).port);
+  return {
+    url: url.toString(),
+    close: () => {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    },
+  };
+}
+
+// The cleanup runs every six hours, so it always opens a new connection, and the live database is
+// on another continent from the API.
+test('the cleanup deletes expired entries when the database takes 3 seconds to connect', async () => {
+  const { db } = await setup();
+  const slow = await slowToConnect(3_000);
+  const slowDb = createPrismaClient(slow.url);
+  try {
+    const old = await db.activityLog.create({
+      data: entryData({ occurredAt: new Date(Date.now() - 61 * DAY), summary: 'expired' }),
+    });
+    const activity = new ActivityLogService(slowDb as unknown as PrismaService);
+    assert.ok((await activity.purgeExpired()) >= 1);
+    assert.equal(await db.activityLog.findUnique({ where: { id: old.id } }), null);
+  } finally {
+    await slowDb.$disconnect();
+    slow.close();
     await db.$disconnect();
   }
 });
