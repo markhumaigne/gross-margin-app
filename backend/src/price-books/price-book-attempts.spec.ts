@@ -5,6 +5,7 @@ import { test } from '../../../shared/testing/harness';
 import { authorize, captureActivity, storeBooks } from '../../test/helpers';
 import { createApplication } from '../create-app';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
+import { PricingRepository } from './pricing.repository';
 
 type App = Awaited<ReturnType<typeof createApplication>>;
 
@@ -80,11 +81,12 @@ test('every route aimed at one Price ID logs an attempt outside someone’s acce
                   name: 'Demo Product Manager',
                   role,
                 },
-                action: 'price-book.outside-access',
+                action: 'price-book.not-found',
                 targets: [id],
                 summary: `${tried} price book ${id}`,
                 result: 'refused',
-                reason,
+                reason: 'Price book not found.',
+                hiddenReason: reason,
                 details: needed ? { route, needed } : { route },
                 ipAddress: '127.0.0.1',
               },
@@ -126,9 +128,8 @@ test('an attempt at an archived price book, or with a mistyped Price ID, says so
     await open('PL000014');
     await open('pl000030');
     await open('PL00030');
-    await open('PL%00000030');
     assert.deepEqual(
-      recorded.map((e) => [e.targets, e.reason]),
+      recorded.map((e) => [e.targets, e.hiddenReason]),
       [
         [
           ['PL000014'],
@@ -136,8 +137,6 @@ test('an attempt at an archived price book, or with a mistyped Price ID, says so
         ],
         [['PL000030'], OUTSIDE],
         [['PL00030'], MISSING],
-        // Postgres text can't hold the character that was replaced.
-        [['PL\uFFFD000030'], MISSING],
       ],
     );
   }));
@@ -160,6 +159,22 @@ test('opening a price book within one’s access adds no entry, and nobody else�
       assert.equal((await open(as(role), 'PL000014', 200)).id, 'PL000014');
       assert.deepEqual(await open(as(role), 'PL999999', 404), NOT_FOUND);
     }
+  }));
+
+test('opening one price book reads only that one from the database', () =>
+  withApp(async (app) => {
+    let loadedAll = 0;
+    app.get(PricingRepository).load = async () => {
+      loadedAll++;
+      return { books: [] };
+    };
+    for (const user of [manager, as('product-head')]) {
+      const response = await request(app.getHttpServer())
+        .get('/api/price-books/pl000013')
+        .set('Authorization', authorize(app, user));
+      assert.deepEqual([response.status, response.body.id], [200, 'PL000013'], user.role);
+    }
+    assert.equal(loadedAll, 0);
   }));
 
 test('a price book request refused for lack of permission is logged with the IP address', () =>

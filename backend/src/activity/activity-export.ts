@@ -8,9 +8,14 @@ import {
   formatManilaTime,
 } from '../../../shared/activity/activity';
 import { roleLabel } from '../../../shared/accounts/roles';
+import { logText } from './log-text';
 
-/** Text that a spreadsheet could read as a formula is kept as text (usernames are untrusted). */
-const safe = (value: string): string => (/^[\s]*[=+\-@\t\r']/.test(value) ? "'" + value : value);
+/**
+ * Text that a spreadsheet could read as a formula is kept as text (usernames are untrusted). Text
+ * an Excel file can't hold is replaced here too: older entries were stored without that.
+ */
+const safe = (value: string): string =>
+  (/^[\s]*[=+\-@\t\r']/.test(value) ? "'" : '') + logText(value);
 
 const shown = (value: string | null): string => value ?? '(none)';
 

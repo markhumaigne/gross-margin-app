@@ -197,7 +197,8 @@ export class PricingService {
    * a Price ID outside the viewer's access; opening a book adds no entry.
    */
   async open(viewer: UserAccount, id: string): Promise<PriceBook> {
-    const book = findBook((await this.snapshot(viewer)).books, id);
+    const stored = await this.pricing.find(id);
+    const [book] = booksVisibleTo(viewer, stored ? [stored] : []);
     if (!book) throw new NotFoundException(PRICE_BOOK_NOT_FOUND);
     return book;
   }
@@ -618,7 +619,7 @@ export class PricingService {
             actor: actorOf(actor),
             tried,
             priceId: entry.targets[0],
-            reason: error.reason,
+            hiddenReason: error.reason,
             ipAddress,
           }),
         );

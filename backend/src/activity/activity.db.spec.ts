@@ -471,6 +471,18 @@ test('only the Admin and the Product Head see attempts outside someone’s acces
       data: entryData({ actorId: 'u-5', actorRole: 'product-assistant', summary: 'older' }),
     });
     const [outside, missing, changed, older] = await newEntries(db, since);
+    // Stored as the person who tried sees them: a release from before these entries shows them as
+    // stored, and doesn't read the true reason. So going back to one tells them nothing either.
+    for (const [row, hiddenReason] of [
+      [outside, 'The price book exists, but it is outside their access.'],
+      [missing, 'No price book has this Price ID.'],
+    ] as const) {
+      assert.equal(row.hiddenReason, hiddenReason);
+      const { hiddenReason: _hidden, ipAddress: _ip, ...shownByOlder } = row;
+      assert.equal(shownByOlder.action, 'price-book.not-found');
+      assert.equal(shownByOlder.reason, 'Price book not found.');
+      assert.doesNotMatch(JSON.stringify(Object.values(shownByOlder).map(String)), /outside|No pr/);
+    }
     const today = { from: since.toISOString().slice(0, 10) };
     const isNew = (e: { occurredAt: string }) => new Date(e.occurredAt) >= since;
 
@@ -516,7 +528,7 @@ test('only the Admin and the Product Head see attempts outside someone’s acces
       const same = { id: '', occurredAt: '', targets: [], summary: '' };
       assert.deepEqual({ ...unknown, ...same }, { ...hidden, ...same });
       const text = JSON.stringify(entries);
-      for (const secret of [ip, 'ipAddress', 'outside', 'No price book'])
+      for (const secret of [ip, 'ipAddress', 'hiddenReason', 'outside', 'No price book'])
         assert.ok(!text.includes(secret), 'the person who tried can see ' + secret);
     }
     const found = await activity.list(assistant, { ...today, action: 'price-book.not-found' });
@@ -527,6 +539,29 @@ test('only the Admin and the Product Head see attempts outside someone’s acces
         (e: { status?: number; message?: string }) =>
           e.status === 400 && e.message === 'Unknown action.',
       );
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('a made-up Price ID of any characters and length is logged', async () => {
+  const { db, pricing, admin, since } = await setup();
+  try {
+    const assistant = await new AccountsRepository(db as unknown as PrismaService).findById('u-5');
+    for (const id of ['😀'.repeat(150), 'PL\uFFFE000030', 'PL\x0000030'])
+      for (const user of [assistant!, admin])
+        await assert.rejects(
+          pricing.setActive(user, id, false),
+          (e: { status?: number }) => e.status === (user === admin ? 400 : 404),
+        );
+    const targets = (await newEntries(db, since)).map((e) => e.targets[0]);
+    assert.equal(targets.length, 6);
+    assert.deepEqual(targets.slice(2), [
+      'PL\uFFFD000030',
+      'PL\uFFFD000030',
+      'PL\uFFFD00030',
+      'PL\uFFFD00030',
+    ]);
   } finally {
     await db.$disconnect();
   }

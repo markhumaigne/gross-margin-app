@@ -97,8 +97,9 @@ export class AuthGuard implements CanActivate {
     if (tried && hidden) {
       const { route, ipAddress } = refusal;
       const details = { route, ...(denied ? { needed: required.join(', ') } : {}) };
+      const actor = actorOf(user);
       await this.activity.record(
-        attemptEntry({ actor: actorOf(user), tried, priceId, reason: hidden, details, ipAddress }),
+        attemptEntry({ actor, tried, priceId, hiddenReason: hidden, details, ipAddress }),
       );
     } else if (denied) {
       await this.refused(user, refusal, DENIED_MESSAGES[required[0]], required.join(', '));

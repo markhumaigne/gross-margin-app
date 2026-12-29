@@ -405,7 +405,7 @@ Editing the file selection, mappings, cost basis or configuration clears the pre
 | ZenPOS price book files                                                | No                    | Read in the browser; only the resulting price book is saved.        |
 | Bank-rate settings (rates, banks, branches, aliases)                   | No                    | Local JSON defaults plus your session edits; use Export settings.   |
 
-Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sessionStorage. Refreshing the page keeps you signed in on the same page but clears the uploaded report; signing out or closing the tab ends the session. Accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
+Sign-in uses a token valid for 12 hours that the browser keeps in the tab's sessionStorage. Refreshing the page keeps you signed in on the same page but clears the uploaded report; signing out or closing the tab ends the session. When a session ends by itself, signing in again returns the same person to the page they were on; anyone else who signs in on that tab starts on their own home page. Accounts, price books and the activity log are kept in the database. Do not use real customer or employee information in demonstration data.
 
 ### Sign-in limits
 
@@ -548,7 +548,9 @@ What is logged:
 - "No price book has this Price ID."
 - "The price book is archived, so only the Product Head and Admins can open it."
 
-The person who tried sees the same entry as **Price book not found**, without the reason or the address, so their own log and export never say that the price book exists. Opening a price book within one's access adds no entry.
+The person who tried sees the same entry as **Price book not found**, without the reason or the address, so their own log and export never say that the price book exists. The database keeps it that way too, with the true reason in a column of its own, so going back to a release from before these entries doesn't show them the reason either.
+
+Opening a price book within one's access adds no entry. The page asks the server each time a Product Manager or Product Assistant opens one, so a price book taken away while the app is open no longer opens from the browser's copy, and trying it is logged.
 
 **IP addresses.** Price book entries, succeeded and refused, keep the visitor's IP address, and so do price book requests refused for lack of permission. No other entry does. Only Admins and the Product Head see it, in the entry's details and in an **IP address** column of their export. An IP address identifies a network, not a person: people in one office usually share one, and the signed-in account shows whose login was used. It can be personal information, so tell staff that it is recorded. Entries from before it was recorded show none.
 
@@ -799,7 +801,7 @@ All routes except `GET /api/health` and `POST /api/auth/login` require a signed-
 | GET /api/pricing                    | `price-books` or `calculator` | The price books the caller may see, and what they may do    |
 | POST /api/price-books               | `price-books`                 | Create a price book                                         |
 | POST /api/price-books/import        | `price-book-import`           | Save imported ZenPOS price books                            |
-| GET /api/price-books/:id            | `price-books`                 | One price book, for a direct link to it                     |
+| GET /api/price-books/:id            | `price-books`                 | One price book, asked for when its page opens               |
 | PUT /api/price-books/:id            | `price-books`                 | Save changes to a price book                                |
 | POST /api/price-books/:id/duplicate | `price-books`                 | Duplicate as an inactive copy                               |
 | PATCH /api/price-books/:id/active   | `price-books`                 | Activate or deactivate                                      |

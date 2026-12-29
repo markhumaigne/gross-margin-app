@@ -144,6 +144,9 @@ model ActivityLog {
   /// 'succeeded' | 'refused' (CHECK in the migration).
   result        String
   reason        String?
+  /// Why the person really couldn't open a price book: only on attempts outside their access, whose
+  /// `reason` says no more than they may know. The API sends it to the Admin and the Product Head.
+  hiddenReason  String?  @map("hidden_reason")
   /// [{ field, item?, before, after }]
   changes       Json     @default("[]")
   /// File names, row counts, totals and other context; never sales rows.

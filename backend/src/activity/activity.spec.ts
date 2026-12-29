@@ -9,11 +9,12 @@ import {
   peso,
 } from './describe';
 import { activityWorkbook, changeLine, describeFilter } from './activity-export';
-import { MAX_CHANGES } from './activity-log.service';
+import { type ActivityDraft, MAX_CHANGES, recordActivity } from './activity-log.service';
 import { actionLabel, type ActivityEntry } from '../../../shared/activity/activity';
 import type { PriceBook } from '../../../shared/price-books/price-books';
 import type { PriceBookEntry } from '../../../shared/price-books/pricing';
 import { SEED_USERS } from '../../../shared/accounts/seed';
+import type { Db } from '../database/prisma.service';
 import ExcelJS from 'exceljs';
 
 /** A row as saving writes it: the updated price is the Net Price and there is no promo price. */
@@ -275,6 +276,90 @@ test('the export has an IP address column only for viewers who may see it', asyn
   };
   assert.deepEqual(await rows(true), ['IP address', '198.51.100.7', null]);
   assert.deepEqual(await rows(false), [null, null, null]);
+});
+
+test('text the database or an Excel file cannot hold is replaced before it is logged', async () => {
+  const stored = async (text: string) => {
+    let rows: { targets: string[]; summary: string; changes: unknown; details: unknown }[] = [];
+    const db = {
+      activityLog: { createMany: async ({ data }: { data: typeof rows }) => void (rows = data) },
+    };
+    const draft: ActivityDraft = {
+      actor: { id: 'u-5', username: 'productassistant', name: 'Demo', role: 'product-assistant' },
+      action: 'price-book.not-found',
+      targets: [text],
+      summary: text,
+      reason: text,
+      hiddenReason: text,
+      changes: [{ field: 'Name', item: text, before: text, after: text }],
+      details: { route: text },
+    };
+    await recordActivity(db as unknown as Db, draft);
+    return rows[0];
+  };
+  for (const [sent, kept] of [
+    ['PL\x0000030', 'PL\uFFFD00030'],
+    ['PL\uFFFE000030', 'PL\uFFFD000030'],
+    ['PL\uFFFF\x0B\x1F\uD83D', 'PL\uFFFD\uFFFD\uFFFD\uFFFD'],
+    // Ordinary text, emoji, accents and line breaks included, stays as it is.
+    ['Año 😀\r\n\tPL000030', 'Año 😀\r\n\tPL000030'],
+  ]) {
+    const row = await stored(sent);
+    assert.deepEqual(
+      { ...row, actorId: 0, actorUsername: 0, actorName: 0, actorRole: 0 },
+      {
+        actorId: 0,
+        actorUsername: 0,
+        actorName: 0,
+        actorRole: 0,
+        action: 'price-book.not-found',
+        targets: [kept],
+        summary: kept,
+        result: 'succeeded',
+        reason: kept,
+        hiddenReason: kept,
+        changes: [{ field: 'Name', item: kept, before: kept, after: kept }],
+        details: { route: kept },
+        ipAddress: null,
+      },
+    );
+  }
+  // Cutting long text never leaves half an emoji, which the database refuses.
+  for (const length of [150, 400]) {
+    const { targets, summary } = await stored('😀'.repeat(length) + 'x');
+    for (const text of [targets[0], summary]) assert.doesNotMatch(text, /\p{Cs}/u);
+    assert.ok(targets[0].length <= 200 && targets[0].endsWith('…'));
+    assert.ok(summary.length <= 500);
+  }
+});
+
+test('an export opens even when an entry from before holds text Excel cannot', async () => {
+  const odd = 'PL\uFFFE000030\x01';
+  const entry: ActivityEntry = {
+    id: '9',
+    occurredAt: '2026-12-29T01:15:04.000Z',
+    actorId: 'u-1',
+    actorUsername: 'admin',
+    actorName: odd,
+    actorRole: 'admin',
+    action: 'price-book.edited',
+    targets: [odd],
+    summary: odd,
+    result: 'refused',
+    reason: odd,
+    changeCount: 1,
+    changes: [{ field: 'Name', item: odd, before: odd, after: null }],
+    details: { fileName: odd },
+  };
+  const workbook = new ExcelJS.Workbook();
+  const buffer = await activityWorkbook([entry], { record: odd }, odd, new Date());
+  await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+  const row = workbook.getWorksheet('Activity log')!.getRow(2);
+  const shown = 'PL\uFFFD000030\uFFFD';
+  for (const column of [4, 7, 8, 10]) assert.equal(row.getCell(column).value, shown);
+  assert.equal(row.getCell(11).value, `Name (${shown}): ${shown} → (none)`);
+  assert.equal(row.getCell(12).value, `fileName: ${shown}`);
+  assert.equal(workbook.getWorksheet('Export')!.getRow(4).getCell(2).value, `Record: ${shown}`);
 });
 
 test('an entry keeps a bounded number of changes', () => {

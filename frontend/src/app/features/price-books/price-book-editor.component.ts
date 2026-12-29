@@ -12,7 +12,7 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { PriceBookService } from './price-book.service';
+import { OpenResult, PriceBookService } from './price-book.service';
 import { PricingWorkspaceService } from './pricing-workspace.service';
 import { isIsoDate, todayInManila } from '../../../../../shared/common/dates';
 import { parseMoney } from '../../../../../shared/common/money';
@@ -77,10 +77,17 @@ export class PriceBookEditorComponent {
     return id ? this.service.byId(id) : undefined;
   });
   readonly loaded = this.workspace.loaded;
-  readonly notFound = computed(() => this.loaded() && this.mode() !== 'create' && !this.book());
+  /** What the server said about opening the book on this page; null when it wasn't asked. */
+  readonly answer = signal<OpenResult | 'asking' | null>(null);
+  readonly notFound = computed(
+    () =>
+      this.loaded() && this.mode() !== 'create' && (this.answer() === 'not-found' || !this.book()),
+  );
   /** The book's `updatedAt` when it was opened; sent so a newer change by someone else refuses the save. */
   private openedUpdatedAt: string | undefined;
   private opened = false;
+  /** Counts the pages opened, so that an answer about an earlier one is dropped. */
+  private visit = 0;
   private pendingFocus: string | null = null;
   readonly draft = signal<PriceBookDraft>(emptyDraft(this.today));
   private initialDraft = '';
@@ -212,6 +219,8 @@ export class PriceBookEditorComponent {
           ? state.focusProduct
           : null;
       this.opened = false;
+      this.visit++;
+      this.answer.set(null);
       this.productQuery.set('');
       void this.workspace.ensureLoaded().then(() => this.open());
     });
@@ -233,17 +242,28 @@ export class PriceBookEditorComponent {
   private open() {
     if (this.opened || !this.loaded()) return;
     this.opened = true;
+    // A Product Manager's or Product Assistant's access can change while the app is open, so this
+    // browser's copy isn't shown before the server agrees. Asking also logs an attempt outside it.
+    if (this.bookId() && (this.notFound() || !this.service.access().all)) void this.ask();
+    else this.show();
+  }
+
+  /** Asks the server for the book, then shows it, or why it can't be opened. */
+  async ask() {
+    const id = this.bookId();
+    if (!id) return;
+    const visit = this.visit;
+    this.answer.set('asking');
+    const answer = await this.service.open(id);
+    if (visit !== this.visit) return;
+    this.answer.set(answer);
+    if (answer === 'opened') this.show();
+  }
+
+  private show() {
     this.load();
     if (this.pendingFocus) this.focusRow(this.pendingFocus);
     this.pendingFocus = null;
-    const id = this.bookId();
-    if (id && this.notFound()) void this.askFor(id);
-  }
-
-  /** The page already knows it has no such book; asking lets the server log the attempt. */
-  private async askFor(id: string) {
-    const result = await this.service.openMissing(id);
-    if (result.ok && this.bookId() === id) this.load();
   }
 
   /**

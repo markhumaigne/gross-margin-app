@@ -19,7 +19,7 @@ import { escapeLike } from '../accounts/accounts.repository';
 import type { ActivityLog as ActivityRow, Prisma } from '../generated/prisma/client';
 import { answered, LARGE_READ_MS } from '../database/answer';
 import { Db, PrismaService } from '../database/prisma.service';
-import { PRICE_BOOK_NOT_FOUND } from '../price-books/price-book-attempts';
+import { logText } from './log-text';
 
 /** Who did something, copied into the entry as it is now. */
 export interface ActivityActor {
@@ -36,6 +36,8 @@ export interface ActivityDraft {
   summary: string;
   result?: ActivityResult;
   reason?: string | null;
+  /** Why a price book was really refused, when `reason` may not say so (see attemptEntry). */
+  hiddenReason?: string | null;
   changes?: ActivityChange[];
   details?: Record<string, ActivityDetailValue>;
   /** The visitor's address; only price book entries have one. */
@@ -58,8 +60,9 @@ const MAX_TEXT = 500;
 const OUTSIDE_ACCESS: ActivityAction = 'price-book.outside-access';
 const NOT_FOUND: ActivityAction = 'price-book.not-found';
 
+/** The text as it is stored. It is cut before it is cleaned, as a cut can halve an emoji. */
 const clip = (value: string, max = MAX_TEXT): string =>
-  value.length > max ? value.slice(0, max - 1) + '…' : value;
+  logText(value.length > max ? value.slice(0, max - 1) + '…' : value);
 
 function toRow(draft: ActivityDraft): Prisma.ActivityLogCreateManyInput {
   const all = draft.changes ?? [];
@@ -83,6 +86,7 @@ function toRow(draft: ActivityDraft): Prisma.ActivityLogCreateManyInput {
     summary: clip(draft.summary),
     result: draft.result ?? 'succeeded',
     reason: draft.reason ? clip(draft.reason) : null,
+    hiddenReason: draft.hiddenReason ? clip(draft.hiddenReason) : null,
     changes,
     details,
     ipAddress: draft.ipAddress ?? null,
@@ -90,20 +94,15 @@ function toRow(draft: ActivityDraft): Prisma.ActivityLogCreateManyInput {
 }
 
 /**
- * An entry as this viewer may see it. Only the Admin and the Product Head get IP addresses and
- * attempts outside someone's access. For anyone else, the person who tried included, such an
- * attempt says only that the price book was not found, whether or not it exists.
+ * An entry as this viewer may see it. An attempt outside someone's access is stored as "Price book
+ * not found", which is all that the person who tried may know, whether or not the book exists. Only
+ * the Admin and the Product Head get what it really was, and IP addresses.
  */
 function rowFor(viewer: UserAccount, row: ActivityRow): ActivityRow {
-  if (seesAccessAttempts(viewer.role)) return row;
-  if (row.action !== OUTSIDE_ACCESS) return { ...row, ipAddress: null };
-  return {
-    ...row,
-    action: NOT_FOUND,
-    reason: PRICE_BOOK_NOT_FOUND,
-    details: {},
-    ipAddress: null,
-  };
+  const attempt = row.action === NOT_FOUND;
+  if (!seesAccessAttempts(viewer.role))
+    return { ...row, ...(attempt ? { details: {} } : {}), hiddenReason: null, ipAddress: null };
+  return attempt ? { ...row, action: OUTSIDE_ACCESS, reason: row.hiddenReason } : row;
 }
 
 function summaryFromRow(row: ActivityRow): ActivitySummary {
@@ -277,13 +276,14 @@ export class ActivityLogService {
   }
 
   /**
-   * The action a filter looks for. Viewers who may not see attempts outside someone's access find
-   * them as "Price book not found", and don't learn that there is another name for them.
+   * The action a filter looks for, by its stored name. Viewers who may not see attempts outside
+   * someone's access find them as "Price book not found", and don't learn that there is another
+   * name for them.
    */
   private storedAction(viewer: UserAccount, action: ActivityAction): ActivityAction {
-    if (seesAccessAttempts(viewer.role)) return action;
-    if (action === OUTSIDE_ACCESS) throw new BadRequestException('Unknown action.');
-    return action === NOT_FOUND ? OUTSIDE_ACCESS : action;
+    if (action !== OUTSIDE_ACCESS) return action;
+    if (!seesAccessAttempts(viewer.role)) throw new BadRequestException('Unknown action.');
+    return NOT_FOUND;
   }
 
   /** The viewer's visibility (enforced here, not just on screen) combined with the filter. */

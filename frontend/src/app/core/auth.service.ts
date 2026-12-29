@@ -7,6 +7,7 @@ import { hasPermission, Permission } from '../../../../shared/accounts/roles';
 import { UserAccount } from '../../../../shared/accounts/user-accounts';
 import { apiResult } from './api-result';
 import { KeepAliveRouteReuseStrategy } from './keep-alive-route-reuse.strategy';
+import { LeftPage } from './left-page';
 import { SavedToken } from './saved-token';
 
 export const LOGOUT_URL = '/api/auth/logout';
@@ -22,6 +23,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly keptPages = inject(KeepAliveRouteReuseStrategy);
   private readonly saved = new SavedToken(() => sessionStorage);
+  private readonly leftPage = new LeftPage(() => sessionStorage);
   private token: string | null = this.saved.read();
   private readonly user = signal<UserAccount | null>(null);
 
@@ -41,6 +43,7 @@ export class AuthService {
     this.keptPages.clear();
     this.token = result.value.token;
     this.saved.save(this.token);
+    this.leftPage.signedIn(result.value.user.id);
     this.user.set(result.value.user);
     return { ok: true, value: result.value.user };
   }
@@ -53,11 +56,20 @@ export class AuthService {
   async restore(): Promise<void> {
     if (!this.token || this.user()) return;
     try {
-      this.user.set(await firstValueFrom(this.http.get<UserAccount>(ME_URL)));
+      const user = await firstValueFrom(this.http.get<UserAccount>(ME_URL));
+      this.leftPage.signedIn(user.id);
+      this.user.set(user);
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 401) this.logout();
       // Otherwise the API could not answer: this load starts signed out, the next refresh retries.
+      else this.leftPage.ended(currentPage());
     }
+  }
+
+  /** Whether another person's session ended on this page, so the signed-in one never asked for it. */
+  isSomeoneElsesPage(url: string): boolean {
+    const user = this.user();
+    return !!user && this.leftPage.isSomeoneElses(url, user.id);
   }
 
   /**
@@ -78,6 +90,8 @@ export class AuthService {
 
   /** Ends the session in this browser only (e.g. after the server refused the token). */
   logout(): void {
+    // Requests refused after the first one come too late: the page is the sign-in page by then.
+    if (this.token) this.leftPage.ended(currentPage());
     this.token = null;
     this.saved.clear();
     this.user.set(null);
@@ -109,6 +123,9 @@ export class AuthService {
     return hasPermission(this.role(), permission);
   }
 }
+
+/** The address in the browser, without the site: the page a session is on. */
+const currentPage = (): string => location.pathname + location.search;
 
 /** Whether two copies of an account show the same thing. */
 function sameAccount(a: UserAccount, b: UserAccount): boolean {

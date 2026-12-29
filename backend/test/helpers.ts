@@ -125,8 +125,10 @@ export function storeBooks(app: INestApplication, stored: Record<string, { archi
     archivedBy: archived ? 'Demo Product Head' : null,
   }));
   const repository = app.get(PricingRepository);
+  const find = async (id: string) => books.find((b) => b.id === normalizePriceId(id)) ?? null;
   repository.load = async () => ({ books });
-  repository.findArchive = async (id) => books.find((b) => b.id === normalizePriceId(id)) ?? null;
+  repository.find = find;
+  repository.findArchive = find;
 }
 
 /**

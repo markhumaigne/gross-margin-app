@@ -27,22 +27,26 @@ export const PriceBookRequests = () => SetMetadata(PRICE_BOOK_REQUEST, true);
  */
 export const AimedAtPriceBook = (tried: string) => SetMetadata(PRICE_BOOK_ATTEMPT, tried);
 
-/** The Price ID as the log shows it. Postgres text can't hold every control character. */
-const shownId = (id: string): string => normalizePriceId(id).replace(/\p{Cc}/gu, '\uFFFD');
-
-/** The log entry of an attempt at a Price ID outside someone's access. */
+/**
+ * The log entry of an attempt at a Price ID outside someone's access, as that person may see it.
+ * Only `hiddenReason` tells whether the price book exists; the activity log service gives it to
+ * the Admin and the Product Head alone.
+ */
 export function attemptEntry(
-  attempt: Pick<ActivityDraft, 'actor' | 'reason' | 'details' | 'ipAddress'> & {
+  attempt: Pick<ActivityDraft, 'actor' | 'details' | 'ipAddress'> & {
     tried: string;
     priceId: string;
+    hiddenReason: string;
   },
 ): ActivityDraft {
   const { tried, priceId, ...entry } = attempt;
+  const id = normalizePriceId(priceId);
   return {
     ...entry,
-    action: 'price-book.outside-access',
-    targets: [shownId(priceId)],
-    summary: `${tried} price book ${shownId(priceId)}`,
+    action: 'price-book.not-found',
+    targets: [id],
+    summary: `${tried} price book ${id}`,
     result: 'refused',
+    reason: PRICE_BOOK_NOT_FOUND,
   };
 }

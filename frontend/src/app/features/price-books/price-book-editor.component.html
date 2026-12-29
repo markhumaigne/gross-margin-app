@@ -1,4 +1,4 @@
-@if (!loaded()) {
+@if (!loaded() || answer() === 'asking') {
   <section class="section-card">
     <p>Loading price book…</p>
   </section>
@@ -13,6 +13,16 @@
       <a mat-stroked-button class="forbidden-action" routerLink="/price-books"
         >Back to price books</a
       >
+    </div>
+  </section>
+} @else if (answer() === 'failed') {
+  <section class="section-card">
+    <div class="empty-state">
+      <h1 class="forbidden-title">The price book could not be opened.</h1>
+      <p>Check the connection and try again.</p>
+      <button mat-stroked-button class="forbidden-action" type="button" (click)="ask()">
+        Try again
+      </button>
     </div>
   </section>
 } @else if (notFound()) {

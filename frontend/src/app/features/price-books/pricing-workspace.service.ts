@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { PricingAccess } from '../../../../../shared/price-books/price-access';
-import { PricingSnapshot } from '../../../../../shared/price-books/price-books';
+import { PriceBook, PricingSnapshot } from '../../../../../shared/price-books/price-books';
 import { fail, ok, Result } from '../../../../../shared/common/result';
 import { apiResult } from '../../core/api-result';
 import { AuthService } from '../../core/auth.service';
@@ -83,6 +83,14 @@ export class PricingWorkspaceService {
   apply(snapshot: PricingSnapshot): void {
     this.writes++;
     this.publish(snapshot);
+  }
+
+  /** Puts a newer copy of one listed book in its place; a book that isn't listed is left out. */
+  replace(book: PriceBook): void {
+    this.state.update((state) => ({
+      ...state,
+      books: state.books.map((b) => (b.id === book.id ? book : b)),
+    }));
   }
 
   private publish(snapshot: PricingSnapshot): void {

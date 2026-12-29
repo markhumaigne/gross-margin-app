@@ -54,12 +54,15 @@ export const ACTIVITY_ACTIONS = {
   'price-book.products-removed': { label: 'Removed products', group: 'Price books' },
   'price-book.prices-changed': { label: 'Changed prices', group: 'Price books' },
   'price-book.support-changed': { label: 'Changed Support', group: 'Price books' },
-  /** A Product Manager or Product Assistant aimed at a Price ID they can't open. */
+  /**
+   * A Product Manager or Product Assistant aimed at a Price ID they can't open. Never stored: it is
+   * how the entry below looks to the Admin and the Product Head.
+   */
   'price-book.outside-access': {
     label: 'Tried a price book outside their access',
     group: 'Price books',
   },
-  /** Never stored: how the entry above looks to anyone who may not see such attempts. */
+  /** The same attempt as it is stored, and as the person who tried sees it. */
   'price-book.not-found': { label: 'Price book not found', group: 'Price books' },
   'activity.exported': { label: 'Exported activity log', group: 'Activity log' },
 } as const satisfies Record<string, { label: string; group: string }>;

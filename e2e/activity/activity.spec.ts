@@ -249,6 +249,35 @@ test('an attempt at a price book outside their access shows the Admin and the Pr
   }
 });
 
+test('a price book taken away while the app is open no longer opens, and the attempt is logged', async ({
+  page,
+}) => {
+  await signIn(page, ...ACCOUNTS.assistant);
+  const view = page.getByRole('link', { name: 'View PL000013' });
+  await expect(view).toBeVisible();
+  const headers = { Authorization: `Bearer ${await apiToken(page, ...ACCOUNTS.product)}` };
+  const taken = await page.request.put('/api/users/u-5/access', {
+    headers,
+    data: { types: [], priceIds: [] },
+  });
+  expect(taken.status()).toBe(200);
+  // The list still shows it, from before.
+  await view.click();
+  await expect(page.getByRole('heading', { name: 'Price book not found.' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Price book products' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to price books' }).click();
+  await expect(page).toHaveURL(/\/price-books$/);
+  await expect(view).toHaveCount(0);
+
+  const log = await (await page.request.post('/api/activity/search', { headers, data: {} })).json();
+  const [attempt] = log.entries.filter((e: { actorId: string }) => e.actorId === 'u-5');
+  expect([attempt.action, attempt.summary, attempt.reason]).toEqual([
+    'price-book.outside-access',
+    'Open price book PL000013',
+    'The price book exists, but it is outside their access.',
+  ]);
+});
+
 test('a price book given since the page was loaded opens from its direct link', async ({
   page,
 }) => {
