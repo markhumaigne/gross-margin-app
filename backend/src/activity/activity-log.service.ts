@@ -18,6 +18,7 @@ import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { escapeLike } from '../accounts/accounts.repository';
 import type { ActivityLog as ActivityRow, Prisma } from '../generated/prisma/client';
 import { answered, LARGE_READ_MS } from '../database/answer';
+import { TX_OPTIONS } from '../database/locks';
 import { Db, PrismaService } from '../database/prisma.service';
 import { logText } from './log-text';
 
@@ -272,7 +273,7 @@ export class ActivityLogService {
         SELECT now() - make_interval(days => ${settings.retentionDays}::int) AS cutoff`;
       const { count } = await tx.activityLog.deleteMany({ where: { occurredAt: { lt: cutoff } } });
       return count;
-    });
+    }, TX_OPTIONS);
   }
 
   /**
