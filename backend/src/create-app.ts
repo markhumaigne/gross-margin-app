@@ -1,6 +1,8 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { json } from 'express';
 import { AppModule } from './app.module';
+import { trustedProxies } from './env';
 import { SafeLogger } from './logging/safe-logger';
 import { DEFAULT_REQUEST_LIMITS, RequestLimits } from './requests/request-limits';
 import { defaultWorkbookLimits, WorkbookLimits } from './workbooks/workbook-limits';
@@ -15,10 +17,15 @@ export async function createApplication(
   limits: RequestLimits = DEFAULT_REQUEST_LIMITS,
   workbookLimits: WorkbookLimits = defaultWorkbookLimits(),
 ) {
-  const app = await NestFactory.create(AppModule.withLimits(limits, workbookLimits), {
-    bodyParser: false,
-    logger: quiet ? false : new SafeLogger(),
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule.withLimits(limits, workbookLimits),
+    {
+      bodyParser: false,
+      logger: quiet ? false : new SafeLogger(),
+    },
+  );
+  // Whose word to take for a visitor's address (requests/visitor-address.ts).
+  app.set('trust proxy', trustedProxies());
   // A username and a password are small; the public sign-in never reads a large body.
   // (Express matches this path without regard to case or a trailing slash, as it does the route.)
   app.use('/api/auth/login', json({ limit: '10kb' }));

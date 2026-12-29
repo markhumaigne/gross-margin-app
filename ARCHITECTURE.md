@@ -76,6 +76,7 @@ For example, Support on PS price books involves:
   - price books use the calculator's spreadsheet reader.
 - Frontend code that a check loads stays free of Angular, because checks run in Node. This covers sample files, the sales report and the spreadsheet reader. That is why `core/downloads.ts` describes the download response by its shape instead of importing Angular's `HttpResponse`.
 - In the API, every feature uses `auth/` and `database/`, and records its actions through `activity/activity-log.service.ts`.
+- A price book route with a Price ID in its address needs `@AimedAtPriceBook('…')` (`price-books/price-book-attempts.ts`). It makes the sign-in guard refuse and log a Price ID outside the person's access.
 
 ## Names
 

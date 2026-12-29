@@ -13,7 +13,7 @@ import {
   validateActivityFilter,
 } from './activity';
 import { manilaFileStamp } from '../common/dates';
-import { activityScope, ROLE_LABELS } from '../accounts/roles';
+import { activityScope, ROLE_LABELS, seesAccessAttempts } from '../accounts/roles';
 
 test('Admins see every entry; the Accounting Head and product staff only their own', () => {
   assert.equal(activityScope('admin'), 'all');
@@ -70,13 +70,38 @@ test('the action filter offers only the groups of actions the viewer can see', (
   const groups = (role: keyof typeof ROLE_LABELS) => [
     ...new Set(filterableActions(role).map((action) => ACTIVITY_ACTIONS[action].group)),
   ];
-  assert.deepEqual(filterableActions('admin'), Object.keys(ACTIVITY_ACTIONS));
+  assert.deepEqual(
+    filterableActions('admin'),
+    Object.keys(ACTIVITY_ACTIONS).filter((action) => action !== 'price-book.not-found'),
+  );
   assert.deepEqual(groups('accounting-head'), ['Sign-in', 'Calculator', 'Activity log']);
   assert.deepEqual(groups('product-head'), ['Sign-in', 'Accounts', 'Price books', 'Activity log']);
   for (const role of ['product-manager', 'product-assistant'] as const)
     assert.deepEqual(groups(role), ['Sign-in', 'Price books', 'Activity log'], role);
   // A whole group goes or stays: the Accounting Head still gets every calculator action.
   assert.ok(filterableActions('accounting-head').includes('calculator.config-exported'));
+});
+
+test('only the Admin and the Product Head are offered attempts outside someone’s access', () => {
+  assert.deepEqual(ACTIVITY_ACTIONS['price-book.outside-access'], {
+    label: 'Tried a price book outside their access',
+    group: 'Price books',
+  });
+  const offered = (role: keyof typeof ROLE_LABELS) =>
+    filterableActions(role).filter((action) =>
+      ['price-book.outside-access', 'price-book.not-found'].includes(action),
+    );
+  for (const role of ['admin', 'product-head'] as const) {
+    assert.ok(seesAccessAttempts(role), role);
+    assert.deepEqual(offered(role), ['price-book.outside-access'], role);
+  }
+  // The person who tried finds the same entries as "Price book not found".
+  for (const role of ['product-manager', 'product-assistant'] as const) {
+    assert.ok(!seesAccessAttempts(role), role);
+    assert.deepEqual(offered(role), ['price-book.not-found'], role);
+  }
+  assert.ok(!seesAccessAttempts('accounting-head'));
+  assert.deepEqual(offered('accounting-head'), []);
 });
 
 test('the role filter offers only roles whose entries the viewer can see', () => {
@@ -184,6 +209,8 @@ test('every action has a label and a group', () => {
     'price-book.products-removed',
     'price-book.prices-changed',
     'price-book.support-changed',
+    'price-book.outside-access',
+    'price-book.not-found',
   ])
     assert.ok(action in ACTIVITY_ACTIONS, action);
 });

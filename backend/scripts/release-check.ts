@@ -9,7 +9,7 @@ interface Component {
   user: string;
   /** Whether it is on Traefik's network, and so reachable from outside. */
   public: boolean;
-  /** The settings it gets from deploy/.env, by name. */
+  /** The settings it gets from deploy/compose.yaml, most of them filled in from deploy/.env, by name. */
   settings: string[];
   restart: string;
   memoryLimit: boolean;
@@ -26,7 +26,7 @@ export const COMPONENTS: Record<ServiceName, Component> = {
   api: {
     user: 'node',
     public: false,
-    settings: ['AUTH_SECRET', 'DATABASE_URL'],
+    settings: ['AUTH_SECRET', 'DATABASE_URL', 'TRUSTED_PROXIES'],
     restart: 'unless-stopped',
     memoryLimit: true,
   },

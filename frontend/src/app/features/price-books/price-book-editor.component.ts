@@ -236,6 +236,14 @@ export class PriceBookEditorComponent {
     this.load();
     if (this.pendingFocus) this.focusRow(this.pendingFocus);
     this.pendingFocus = null;
+    const id = this.bookId();
+    if (id && this.notFound()) void this.askFor(id);
+  }
+
+  /** The page already knows it has no such book; asking lets the server log the attempt. */
+  private async askFor(id: string) {
+    const result = await this.service.openMissing(id);
+    if (result.ok && this.bookId() === id) this.load();
   }
 
   /**

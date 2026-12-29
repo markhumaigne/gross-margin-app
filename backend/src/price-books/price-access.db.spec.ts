@@ -111,10 +111,18 @@ test('out-of-access writes are refused as not found, change nothing and are logg
     assert.deepEqual(
       refused.map((e) => [e.action, e.result, e.actorId, e.targets.includes('PL000030')]),
       [
-        ['price-book.edited', 'refused', 'u-5', true],
-        ['price-book.duplicated', 'refused', 'u-5', true],
-        ['price-book.deactivated', 'refused', 'u-5', true],
+        ['price-book.outside-access', 'refused', 'u-5', true],
+        ['price-book.outside-access', 'refused', 'u-5', true],
+        ['price-book.outside-access', 'refused', 'u-5', true],
         ['price-book.deleted', 'refused', 'u-5', true],
+      ],
+    );
+    assert.deepEqual(
+      refused.slice(0, 3).map((e) => e.summary),
+      [
+        'Edit price book PL000030',
+        'Duplicate price book PL000030',
+        'Deactivate price book PL000030',
       ],
     );
   } finally {
@@ -210,14 +218,40 @@ test('a reused Price ID does not inherit grants', async () => {
   }
 });
 
+test('a Price ID is looked up in any case, with whether its book is archived', async () => {
+  const { db, pricing, admin } = await setup();
+  try {
+    const books = new PricingRepository(db as unknown as PrismaService);
+    assert.deepEqual(await books.findArchive(' pl000030 '), { archivedAt: null });
+    await pricing.setArchived(admin, 'PL000030', true);
+    assert.ok((await books.findArchive('PL000030'))?.archivedAt instanceof Date);
+    assert.equal(await books.findArchive('PL999999'), null);
+    // Not a Price ID, and not something Postgres accepts as text.
+    assert.equal(await books.findArchive('PL\x0000030'), null);
+  } finally {
+    await db.$disconnect();
+  }
+});
+
 test('revoked access applies to the next request, even one already authorized', async () => {
   const { db, pricing, accounts, head, manager } = await setup();
   try {
     await accounts.setAccess(head, 'u-4', { types: [], priceIds: [] });
+    const since = await dbNow(db);
     // `manager` still carries the PL grant it had when the request was authorized.
     await assert.rejects(
-      pricing.setActive(manager, 'PL000030', false),
+      pricing.setActive(manager, 'PL000030', false, '198.51.100.7'),
       (e: Refusal) => e.status === 404,
+    );
+    const [attempt] = await db.activityLog.findMany({ where: { occurredAt: { gte: since } } });
+    assert.deepEqual(
+      [attempt.action, attempt.summary, attempt.reason, attempt.ipAddress],
+      [
+        'price-book.outside-access',
+        'Deactivate price book PL000030',
+        'The price book exists, but it is outside their access.',
+        '198.51.100.7',
+      ],
     );
     assert.equal(
       (await db.priceBook.findUniqueOrThrow({ where: { id: 'PL000030' } })).active,

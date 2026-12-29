@@ -1,4 +1,4 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ACTIVITY_PAGE_SIZE,
   ActivityAction,
@@ -13,12 +13,13 @@ import {
   activityVisibility,
   manilaDateRange,
 } from '../../../shared/activity/activity';
-import type { Role } from '../../../shared/accounts/roles';
+import { Role, seesAccessAttempts } from '../../../shared/accounts/roles';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { escapeLike } from '../accounts/accounts.repository';
 import type { ActivityLog as ActivityRow, Prisma } from '../generated/prisma/client';
 import { answered, LARGE_READ_MS } from '../database/answer';
 import { Db, PrismaService } from '../database/prisma.service';
+import { PRICE_BOOK_NOT_FOUND } from '../price-books/price-book-attempts';
 
 /** Who did something, copied into the entry as it is now. */
 export interface ActivityActor {
@@ -37,6 +38,8 @@ export interface ActivityDraft {
   reason?: string | null;
   changes?: ActivityChange[];
   details?: Record<string, ActivityDetailValue>;
+  /** The visitor's address; only price book entries have one. */
+  ipAddress?: string | null;
 }
 
 export const actorOf = (user: UserAccount): ActivityActor => ({
@@ -51,6 +54,9 @@ export const MAX_CHANGES = 500;
 /** Largest export, so a request cannot exhaust the server's memory. */
 export const MAX_EXPORT_ROWS = 100_000;
 const MAX_TEXT = 500;
+
+const OUTSIDE_ACCESS: ActivityAction = 'price-book.outside-access';
+const NOT_FOUND: ActivityAction = 'price-book.not-found';
 
 const clip = (value: string, max = MAX_TEXT): string =>
   value.length > max ? value.slice(0, max - 1) + '…' : value;
@@ -79,6 +85,24 @@ function toRow(draft: ActivityDraft): Prisma.ActivityLogCreateManyInput {
     reason: draft.reason ? clip(draft.reason) : null,
     changes,
     details,
+    ipAddress: draft.ipAddress ?? null,
+  };
+}
+
+/**
+ * An entry as this viewer may see it. Only the Admin and the Product Head get IP addresses and
+ * attempts outside someone's access. For anyone else, the person who tried included, such an
+ * attempt says only that the price book was not found, whether or not it exists.
+ */
+function rowFor(viewer: UserAccount, row: ActivityRow): ActivityRow {
+  if (seesAccessAttempts(viewer.role)) return row;
+  if (row.action !== OUTSIDE_ACCESS) return { ...row, ipAddress: null };
+  return {
+    ...row,
+    action: NOT_FOUND,
+    reason: PRICE_BOOK_NOT_FOUND,
+    details: {},
+    ipAddress: null,
   };
 }
 
@@ -106,6 +130,7 @@ export function entryFromRow(row: ActivityRow): ActivityEntry {
     details: (row.details && typeof row.details === 'object' && !Array.isArray(row.details)
       ? row.details
       : {}) as Record<string, ActivityDetailValue>,
+    ...(row.ipAddress ? { ipAddress: row.ipAddress } : {}),
   };
 }
 
@@ -171,7 +196,7 @@ export class ActivityLogService {
       this.retentionDays(),
     ]);
     return {
-      entries: rows.map(summaryFromRow),
+      entries: rows.map((row) => summaryFromRow(rowFor(viewer, row))),
       total,
       page,
       pageSize: ACTIVITY_PAGE_SIZE,
@@ -186,7 +211,7 @@ export class ActivityLogService {
       where: { AND: [{ id: BigInt(id) }, this.where(viewer, {})] },
     });
     if (!row) throw new NotFoundException('Activity log entry not found.');
-    return entryFromRow(row);
+    return entryFromRow(rowFor(viewer, row));
   }
 
   /** Everyone who appears in the entries the viewer may see, with their most recent name. */
@@ -228,7 +253,7 @@ export class ActivityLogService {
       }),
       LARGE_READ_MS,
     );
-    return rows.map(entryFromRow);
+    return rows.map((row) => entryFromRow(rowFor(viewer, row)));
   }
 
   async retentionDays(db: Db = this.prisma): Promise<number> {
@@ -251,6 +276,16 @@ export class ActivityLogService {
     });
   }
 
+  /**
+   * The action a filter looks for. Viewers who may not see attempts outside someone's access find
+   * them as "Price book not found", and don't learn that there is another name for them.
+   */
+  private storedAction(viewer: UserAccount, action: ActivityAction): ActivityAction {
+    if (seesAccessAttempts(viewer.role)) return action;
+    if (action === OUTSIDE_ACCESS) throw new BadRequestException('Unknown action.');
+    return action === NOT_FOUND ? OUTSIDE_ACCESS : action;
+  }
+
   /** The viewer's visibility (enforced here, not just on screen) combined with the filter. */
   private where(viewer: UserAccount, filter: ActivityFilter): Prisma.ActivityLogWhereInput {
     const and: Prisma.ActivityLogWhereInput[] = [];
@@ -265,7 +300,7 @@ export class ActivityLogService {
       and.push({ actorUsername: { equals: escapeLike(filter.person), mode: 'insensitive' } });
     if (filter.account) and.push({ actorId: filter.account });
     if (filter.role) and.push({ actorRole: filter.role });
-    if (filter.action) and.push({ action: filter.action });
+    if (filter.action) and.push({ action: this.storedAction(viewer, filter.action) });
     if (filter.record) {
       const record = filter.record;
       const spellings = [...new Set([record, record.toUpperCase(), record.toLowerCase()])];

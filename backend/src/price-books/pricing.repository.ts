@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { PriceBook, PricingSnapshot } from '../../../shared/price-books/price-books';
+import {
+  normalizePriceId,
+  PRICE_ID_PATTERN,
+  PriceBook,
+  PricingSnapshot,
+} from '../../../shared/price-books/price-books';
 import { bookFromRow, bookToRows } from '../database/mappers';
 import { Db, PrismaService } from '../database/prisma.service';
 
@@ -14,6 +19,13 @@ export class PricingRepository {
       include: { entries: { orderBy: { position: 'asc' } } },
     });
     return { books: books.map(bookFromRow) };
+  }
+
+  /** Whether a price book has this Price ID, and since when it is archived; null when none has. */
+  async findArchive(priceId: string): Promise<{ archivedAt: unknown } | null> {
+    const id = normalizePriceId(priceId);
+    if (!PRICE_ID_PATTERN.test(id)) return null;
+    return this.prisma.priceBook.findUnique({ where: { id }, select: { archivedAt: true } });
   }
 
   /** Rewrites only the given books (entries replaced wholesale) and removes the deleted ones. */

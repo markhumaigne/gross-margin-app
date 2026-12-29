@@ -57,6 +57,8 @@ export async function activityWorkbook(
   exportedAt: Date,
   /** How to name the account in `filter.account`, e.g. "Karen Labor (karen)". */
   accountLabel?: string,
+  /** Adds the IP address column, for viewers who may see it. */
+  withIpAddresses = false,
 ): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = 'Ledger';
@@ -75,9 +77,10 @@ export async function activityWorkbook(
     { header: 'Reason', key: 'reason', width: 40 },
     { header: 'Changes (before → after)', key: 'changes', width: 70 },
     { header: 'Details', key: 'details', width: 50 },
+    ...(withIpAddresses ? [{ header: 'IP address', key: 'ipAddress', width: 20 }] : []),
   ];
   sheet.getRow(1).font = { bold: true };
-  sheet.autoFilter = { from: 'A1', to: 'L1' };
+  sheet.autoFilter = { from: 'A1', to: withIpAddresses ? 'M1' : 'L1' };
   for (const entry of entries) {
     const omitted = Number(entry.details['changesOmitted'] ?? 0);
     const changes = entry.changes.map(changeLine);
@@ -100,6 +103,7 @@ export async function activityWorkbook(
           .map(([key, value]) => `${key}: ${value}`)
           .join('\n'),
       ),
+      ...(withIpAddresses ? { ipAddress: entry.ipAddress ?? '' } : {}),
     });
     row.alignment = { vertical: 'top', wrapText: true };
   }

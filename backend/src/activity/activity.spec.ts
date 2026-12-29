@@ -240,6 +240,43 @@ test('the export lists each entry with its changes in Philippine time', async ()
   assert.equal(workbook.getWorksheet('Export')!.getRow(4).getCell(2).value, 'Record: PS000015');
 });
 
+test('the export has an IP address column only for viewers who may see it', async () => {
+  const logged: ActivityEntry = {
+    id: '8',
+    occurredAt: '2026-12-29T01:15:04.000Z',
+    actorId: 'u-4',
+    actorUsername: 'productmanager',
+    actorName: 'Demo Product Manager',
+    actorRole: 'product-manager',
+    action: 'price-book.outside-access',
+    targets: ['PL000030'],
+    summary: 'Edit price book PL000030',
+    result: 'refused',
+    reason: 'The price book exists, but it is outside their access.',
+    changeCount: 0,
+    changes: [],
+    details: { route: 'PUT /api/price-books/PL000030' },
+    ipAddress: '198.51.100.7',
+  };
+  const { ipAddress: _none, ...older } = logged;
+  const rows = async (withIpAddresses: boolean) => {
+    const workbook = new ExcelJS.Workbook();
+    const buffer = await activityWorkbook(
+      [logged, older],
+      {},
+      'Demo Admin',
+      new Date(),
+      undefined,
+      withIpAddresses,
+    );
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.getWorksheet('Activity log')!;
+    return [1, 2, 3].map((n) => sheet.getRow(n).getCell(13).value || null);
+  };
+  assert.deepEqual(await rows(true), ['IP address', '198.51.100.7', null]);
+  assert.deepEqual(await rows(false), [null, null, null]);
+});
+
 test('an entry keeps a bounded number of changes', () => {
   assert.equal(MAX_CHANGES, 500);
 });

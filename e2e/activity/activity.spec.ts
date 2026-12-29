@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures';
 import type { Page } from '../fixtures';
-import { ACCOUNTS, apiToken, signIn, signOut } from '../helpers';
+import { ACCOUNTS, apiToken, navigateInApp, signIn, signOut } from '../helpers';
 
 // The activity log is append-only, so it is never reset between tests: each test looks at the
 // newest entries, which are its own.
@@ -152,4 +152,115 @@ test('the Person filter shows one entry per account after a username change', as
   await expect(rows(page).first()).toContainText('productmanager');
   const people = await rows(page).locator('td:nth-child(2)').allTextContents();
   expect(people.some((p) => p.includes('maria'))).toBe(false);
+});
+
+const OUTSIDE = 'Tried a price book outside their access';
+
+/** Shows only the entries with this action. */
+async function filterByAction(page: Page, label: string) {
+  await page.getByLabel('Action').selectOption({ label });
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(rows(page).first()).toContainText(label);
+}
+
+test('an attempt at a price book outside their access shows the Admin and the Product Head who, what and from where', async ({
+  page,
+}) => {
+  // The Product Assistant may open PL000013 only. A direct link, as pasted into the address bar.
+  await signIn(page, ...ACCOUNTS.assistant);
+  const notFound = page.getByRole('heading', { name: 'Price book not found.' });
+  for (const id of ['PL999999', 'PL000030']) {
+    const asked = page.waitForResponse((r) => r.url().endsWith('/api/price-books/' + id));
+    await page.goto('/price-books/' + id);
+    await expect(notFound).toBeVisible();
+    expect((await asked).status()).toBe(404);
+  }
+  // From the browser's console, with a made-up address and nothing to save.
+  const answers = await page.evaluate(async () => {
+    const token = Object.values(sessionStorage)
+      .join(' ')
+      .match(/[\w-]+\.[\w-]+\.[\w-]+/)![0];
+    const send = async (id: string) => {
+      const response = await fetch('/api/price-books/' + id, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token, 'X-Forwarded-For': '203.0.113.9' },
+      });
+      return [response.status, await response.text()];
+    };
+    return [await send('PL000030'), await send('PL999999')];
+  });
+  expect(answers[0][0]).toBe(404);
+  expect(answers[0]).toEqual(answers[1]);
+  // Their own price book: opening it adds no entry, changing it does.
+  await page.goto('/price-books/PL000013');
+  await expect(page.getByRole('button', { name: 'Deactivate', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Activate', exact: true })).toBeVisible();
+
+  // Their own log doesn't say that one of the two Price IDs exists, or that an address is kept.
+  await openActivity(page);
+  const own = rows(page);
+  await expect(own.nth(0)).toContainText('Deactivated price book');
+  for (const [n, record] of [
+    [1, 'Edit price book PL999999'],
+    [2, 'Edit price book PL000030'],
+    [3, 'Open price book PL000030'],
+    [4, 'Open price book PL999999'],
+  ] as const) {
+    await expect(own.nth(n)).toContainText('Price book not found');
+    await expect(own.nth(n)).toContainText(record);
+  }
+  await own.nth(2).click();
+  const mine = page.getByRole('dialog', { name: 'Price book not found' });
+  await expect(mine).toContainText('Price book not found.');
+  await expect(mine).not.toContainText('IP address');
+  await expect(mine).not.toContainText('outside');
+  await mine.getByRole('button', { name: 'Close' }).last().click();
+  await expect(page.getByLabel('Action').locator('option', { hasText: OUTSIDE })).toHaveCount(0);
+  await filterByAction(page, 'Price book not found');
+  await signOut(page);
+
+  for (const viewer of [ACCOUNTS.admin, ACCOUNTS.product]) {
+    await signIn(page, ...viewer);
+    await openActivity(page);
+    await filterByAction(page, OUTSIDE);
+    for (const [n, record, reason] of [
+      [0, 'Edit price book PL999999', 'No price book has this Price ID.'],
+      [1, 'Edit price book PL000030', 'The price book exists, but it is outside their access.'],
+      [2, 'Open price book PL000030', 'The price book exists, but it is outside their access.'],
+      [3, 'Open price book PL999999', 'No price book has this Price ID.'],
+    ] as const) {
+      await expect(rows(page).nth(n)).toContainText('Demo Product Assistant');
+      await expect(rows(page).nth(n)).toContainText(record);
+      await rows(page).nth(n).click();
+      const dialog = page.getByRole('dialog', { name: OUTSIDE });
+      await expect(dialog).toContainText(reason);
+      await expect(dialog).toContainText('IP address127.0.0.1');
+      await expect(dialog).not.toContainText('203.0.113.9');
+      await dialog.getByRole('button', { name: 'Close' }).last().click();
+    }
+    await filterByAction(page, 'Deactivated price book');
+    await rows(page).first().click();
+    const changed = page.getByRole('dialog', { name: 'Deactivated price book' });
+    await expect(changed).toContainText('Demo Product Assistant');
+    await expect(changed).toContainText('IP address127.0.0.1');
+    await changed.getByRole('button', { name: 'Close' }).last().click();
+    await signOut(page);
+  }
+});
+
+test('a price book given since the page was loaded opens from its direct link', async ({
+  page,
+}) => {
+  await signIn(page, ...ACCOUNTS.assistant);
+  await expect(page.getByRole('link', { name: 'PL000013', exact: true })).toBeVisible();
+  const head = await apiToken(page, ...ACCOUNTS.product);
+  const given = await page.request.put('/api/users/u-5/access', {
+    headers: { Authorization: `Bearer ${head}` },
+    data: { types: [], priceIds: ['PL000013', 'PL000030'] },
+  });
+  expect(given.status()).toBe(200);
+  await navigateInApp(page, '/price-books/PL000030');
+  await expect(page.getByRole('heading', { name: 'November Monitor Sale' })).toBeVisible();
+  await expect(page.locator('tr[data-product]').first()).toBeVisible();
 });

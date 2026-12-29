@@ -148,6 +148,9 @@ model ActivityLog {
   changes       Json     @default("[]")
   /// File names, row counts, totals and other context; never sales rows.
   details       Json     @default("{}")
+  /// The visitor's address, on price book entries only (issue #60); null on every other entry. The
+  /// API sends it to the Admin and the Product Head only.
+  ipAddress     String?  @map("ip_address")
 
   @@index([occurredAt(sort: Desc), id(sort: Desc)])
   @@index([actorId, occurredAt(sort: Desc)])

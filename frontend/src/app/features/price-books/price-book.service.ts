@@ -77,6 +77,18 @@ export class PriceBookService {
     return this.books().find((b) => b.id === id);
   }
 
+  /**
+   * Asks the API for a price book that isn't in the list: a direct link to a Price ID that doesn't
+   * exist or is outside the person's access. The server refuses and logs it. When it is theirs
+   * after all (access given since the list was loaded), the list is loaded again.
+   */
+  async openMissing(id: string): Promise<Result<void>> {
+    const result = await apiResult(
+      firstValueFrom(this.http.get<PriceBook>(`/api/price-books/${encodeURIComponent(id)}`)),
+    );
+    return result.ok ? this.workspace.reload() : result;
+  }
+
   save(
     draft: PriceBookDraft,
     editingId: string | null,
