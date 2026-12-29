@@ -213,6 +213,54 @@ test('a refresh after the server ended the session asks to sign in again', async
   await expect(page).toHaveURL(/\/price-books$/);
 });
 
+test('the page a session ended on opens for the same person again, not for the next one', async ({
+  page,
+}) => {
+  const head = { Authorization: 'Bearer ' + (await apiToken(page, ...ACCOUNTS.product)) };
+  const latest = async (account: readonly [string, string]) => {
+    const headers = { Authorization: 'Bearer ' + (await apiToken(page, ...account)) };
+    const log = await (
+      await page.request.post('/api/activity/search', { headers, data: {} })
+    ).json();
+    return log.entries.slice(0, 2).map((e: { action: string }) => e.action);
+  };
+  const manager = ['productmanager', 'NewPassword123!'] as const;
+  await signIn(page, ...ACCOUNTS.manager);
+  for (const ended of ['while it was open', 'by the time it was refreshed']) {
+    // The Product Manager may open PL000030; the Product Assistant may not.
+    await navigateInApp(page, '/price-books/PL000030');
+    await expect(page.getByRole('table', { name: 'Price book products' })).toBeVisible();
+    // A password reset ends the sessions started before it.
+    const reset = await page.request.post('/api/users/u-4/password', {
+      headers: head,
+      data: { password: manager[1] },
+    });
+    expect(reset.status()).toBe(200);
+    if (ended === 'while it was open')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    else await page.reload();
+    await expect(page).toHaveURL(/\/login\?returnUrl=%2Fprice-books%2FPL000030$/);
+
+    await signIn(page, ...ACCOUNTS.assistant);
+    await expect(page.getByRole('link', { name: 'View PL000013' })).toBeVisible();
+    await expect(page).toHaveURL(/\/price-books$/);
+    // Nothing says that the Product Assistant tried PL000030: only this sign-in and the check's own.
+    expect(await latest(ACCOUNTS.assistant)).toEqual(['auth.signed-in', 'auth.signed-in']);
+    await signOut(page);
+
+    await page.goto('/price-books/PL000030');
+    await signIn(page, ...manager);
+    await expect(page).toHaveURL(/\/price-books\/PL000030$/);
+    await expect(page.getByRole('table', { name: 'Price book products' })).toBeVisible();
+  }
+  // The same person goes straight back to it.
+  await page.evaluate(() => sessionStorage.setItem('ledger.token', 'not a token'));
+  await page.reload();
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fprice-books%2FPL000030$/);
+  await signIn(page, ...manager);
+  await expect(page).toHaveURL(/\/price-books\/PL000030$/);
+});
+
 test('calculator keeps its state between pages until sign-out', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.admin);
   const nav = page.getByRole('navigation', { name: 'Main navigation' });

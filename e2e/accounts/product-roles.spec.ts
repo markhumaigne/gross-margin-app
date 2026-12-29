@@ -131,3 +131,35 @@ test('an Admin transfers the Product Head role', async ({ page }) => {
   await signIn(page, ...ACCOUNTS.manager);
   await expect(page.getByRole('link', { name: 'User accounts' })).toBeVisible();
 });
+
+test('a price book opens as it is now, and says so when the server can’t be asked', async ({
+  page,
+}) => {
+  await signIn(page, ...ACCOUNTS.assistant);
+  const view = page.getByRole('link', { name: 'View PL000013' });
+  await expect(view).toBeVisible();
+  const products = page.getByRole('table', { name: 'Price book products' });
+
+  await page.route('**/api/price-books/PL000013', (route) => route.abort());
+  await view.click();
+  await expect(
+    page.getByRole('heading', { name: 'The price book could not be opened.' }),
+  ).toBeVisible();
+  await expect(products).toHaveCount(0);
+  await page.unroute('**/api/price-books/PL000013');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(products).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deactivate', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to price books' }).click();
+  await expect(view).toBeVisible();
+
+  // Someone else changes it while the list is showing.
+  const headers = { Authorization: `Bearer ${await apiToken(page, ...ACCOUNTS.product)}` };
+  const changed = await page.request.patch('/api/price-books/PL000013/active', {
+    headers,
+    data: { active: false },
+  });
+  expect(changed.status()).toBe(200);
+  await view.click();
+  await expect(page.getByRole('button', { name: 'Activate', exact: true })).toBeVisible();
+});

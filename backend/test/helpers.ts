@@ -5,8 +5,10 @@ import type { UserAccount } from '../../shared/accounts/user-accounts';
 import { AccountsRepository } from '../src/accounts/accounts.repository';
 import { ActivityDraft, ActivityLogService } from '../src/activity/activity-log.service';
 import { TokenService } from '../src/auth/token.service';
+import { PricingRepository } from '../src/price-books/pricing.repository';
 import type { SetupIo } from '../src/setup';
 import { Sale, PaymentPart } from '../../shared/calculator/models';
+import { normalizePriceId, PriceBook } from '../../shared/price-books/price-books';
 export function sale(values: Partial<Sale> = {}): Sale {
   return {
     source: { file: 'sales.xlsx', sheet: 'Sales Report', row: 2 },
@@ -103,6 +105,30 @@ export function captureActivity(app: INestApplication): ActivityDraft[] {
     recorded.push(...(Array.isArray(drafts) ? drafts : [drafts]));
   };
   return recorded;
+}
+
+/** For an app without a database: the price books it holds, by Price ID. */
+export function storeBooks(app: INestApplication, stored: Record<string, { archived?: boolean }>) {
+  const books = Object.entries(stored).map(([id, { archived }]): PriceBook => ({
+    id,
+    name: 'Book ' + id,
+    description: '',
+    effectiveDate: '2026-11-01',
+    expirationDate: null,
+    active: !archived,
+    entries: [],
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    updatedBy: 'Demo Product Head',
+    lockedAt: null,
+    lockedBy: null,
+    archivedAt: archived ? '2026-12-07T02:00:00.000Z' : null,
+    archivedBy: archived ? 'Demo Product Head' : null,
+  }));
+  const repository = app.get(PricingRepository);
+  const find = async (id: string) => books.find((b) => b.id === normalizePriceId(id)) ?? null;
+  repository.load = async () => ({ books });
+  repository.find = find;
+  repository.findArchive = find;
 }
 
 /**

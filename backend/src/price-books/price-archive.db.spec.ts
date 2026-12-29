@@ -147,8 +147,8 @@ test("an archived book can't change until it is restored; each refusal is logged
       [
         ...[...changes, 'price-book.locked'].map((a) => [a, 'u-3']),
         ...[...changes, 'price-book.locked'].map((a) => [a, 'u-1']),
-        ...changes.map((a) => [a, 'u-4']),
-        ...changes.map((a) => [a, 'u-5']),
+        ...changes.map(() => ['price-book.not-found', 'u-4']),
+        ...changes.map(() => ['price-book.not-found', 'u-5']),
       ],
     );
     for (const entry of refused) {

@@ -4,6 +4,7 @@ import {
   canOpenPriceBook,
   creatableTypes,
   describeAccess,
+  hiddenReason,
   priceBookAccess,
   pricingAccess,
   validateAccess,
@@ -47,6 +48,32 @@ test('a staff account without access sees nothing', () => {
 test('creating needs a type grant; Price ID grants do not count', () => {
   assert.deepEqual(creatableTypes(manager([], ['PS000015'])), []);
   assert.deepEqual(creatableTypes(manager(['PL', 'PS'])), ['PS', 'PL']);
+});
+
+test('the log says why a Product Manager or Product Assistant could not open a Price ID', () => {
+  const stored = { archivedAt: null };
+  const archived = { archivedAt: '2026-12-07T02:00:00.000Z' };
+  const outside = 'The price book exists, but it is outside their access.';
+  const missing = 'No price book has this Price ID.';
+  for (const role of ['product-manager', 'product-assistant'] as const) {
+    const user = { role, access: { types: ['PL' as const], priceIds: ['PS000015'] } };
+    assert.equal(hiddenReason(user, 'PL000013', stored), null);
+    assert.equal(hiddenReason(user, ' ps000015 ', stored), null);
+    assert.equal(hiddenReason(user, 'PS000016', stored), outside);
+    assert.equal(hiddenReason(user, 'PS000016', archived), outside);
+    // A Price ID nobody has used, whether or not its type is in their access.
+    assert.equal(hiddenReason(user, 'PS000099', null), missing);
+    assert.equal(hiddenReason(user, 'PL000099', undefined), missing);
+    assert.equal(
+      hiddenReason(user, 'PL000013', archived),
+      'The price book is archived, so only the Product Head and Admins can open it.',
+    );
+    assert.equal(hiddenReason({ role, access: null }, 'PL000013', stored), outside);
+  }
+  // Nothing is outside the access of someone who works on every price book.
+  for (const role of ['admin', 'product-head', 'accounting-head'] as const)
+    for (const book of [stored, archived, null])
+      assert.equal(hiddenReason({ role, access: null }, 'PL000013', book), null);
 });
 
 test('Admin, Product Head and Accounting Head see every book', () => {

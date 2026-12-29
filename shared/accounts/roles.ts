@@ -114,6 +114,15 @@ export function teamRoles(role: Role): readonly string[] {
   return TEAM_ROLES[role];
 }
 
+/**
+ * Who sees which price books someone tried outside their access, and the IP addresses of price
+ * book entries: Admins and the Product Head. To anyone else, the person who tried included, such
+ * an attempt is only "Price book not found."
+ */
+export function seesAccessAttempts(role: Role): boolean {
+  return role === 'admin' || role === 'product-head';
+}
+
 export function hasPermission(role: Role | null | undefined, permission: Permission): boolean {
   return !!role && ROLE_PERMISSIONS[role].includes(permission);
 }

@@ -219,6 +219,12 @@
           <dt>Summary</dt>
           <dd>{{ entry.summary }}</dd>
         </div>
+        @if (entry.ipAddress) {
+          <div>
+            <dt>IP address</dt>
+            <dd>{{ entry.ipAddress }}</dd>
+          </div>
+        }
         @for (row of detailRows(entry); track row.key) {
           <div>
             <dt>{{ row.key }}</dt>

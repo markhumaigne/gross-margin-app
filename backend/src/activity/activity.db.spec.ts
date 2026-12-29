@@ -14,7 +14,7 @@ import type { PrismaClient } from '../generated/prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import { PricingRepository } from '../price-books/pricing.repository';
 import { PricingService } from '../price-books/pricing.service';
-import { draftFromBook } from '../../../shared/price-books/price-books';
+import { draftFromBook, emptyDraft } from '../../../shared/price-books/price-books';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 
 /**
@@ -109,7 +109,11 @@ test('the cleanup deletes only entries older than the retention setting', async 
   try {
     assert.equal(await activity.retentionDays(), 60);
     const old = await db.activityLog.create({
-      data: entryData({ occurredAt: new Date(Date.now() - 61 * DAY), summary: 'expired' }),
+      data: entryData({
+        occurredAt: new Date(Date.now() - 61 * DAY),
+        summary: 'expired',
+        ipAddress: '198.51.100.7',
+      }),
     });
     const recent = await db.activityLog.create({
       data: entryData({ occurredAt: new Date(Date.now() - 59 * DAY), summary: 'still kept' }),
@@ -391,6 +395,173 @@ test('the Product Head sees their team’s entries, not an Admin’s', async () 
     );
     const exported = await activity.entriesForExport(head, { from: today });
     assert.ok(exported.every((r) => r.actorId !== 'u-1'));
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('every price book action keeps the IP address, succeeded or refused; nothing else does', async () => {
+  const { db, pricing, accounts, admin, product, since } = await setup();
+  const ip = '198.51.100.7';
+  try {
+    const draft = { ...emptyDraft('2026-11-01'), id: 'PL000050', autoId: false, name: 'Address' };
+    const { book } = await pricing.create(admin, draft, ip);
+    const edit = { ...draftFromBook(book), name: 'Address 2' };
+    await pricing.update(admin, book.id, edit, book.updatedAt, ip);
+    await pricing.duplicate(admin, book.id, ip);
+    await pricing.setActive(admin, book.id, false, ip);
+    await pricing.setLocked(admin, book.id, true, ip);
+    // Refused: it is locked.
+    await assert.rejects(pricing.setArchived(admin, book.id, true, ip));
+    await pricing.setLocked(admin, book.id, false, ip);
+    await pricing.setArchived(admin, book.id, true, ip);
+    await pricing.setArchived(admin, book.id, false, ip);
+    await pricing.setArchived(admin, book.id, true, ip);
+    await pricing.remove(admin, book.id, ip);
+    const parsed = {
+      priceId: 'PL000051',
+      name: 'Imported',
+      active: true,
+      memo: '',
+      period: null,
+      products: [],
+      skippedRows: 0,
+    };
+    await pricing.importBook(admin, 'book.xlsx', parsed, ip);
+    // The new book also joins the Product Manager's access, which is an account change.
+    await pricing.create(product, { ...draft, id: 'PL000052', name: 'Address 3' }, ip);
+    await accounts.setActive(admin, 'u-5', false);
+    const entries = await newEntries(db, since);
+    assert.deepEqual(
+      entries.map((e) => [e.action, e.result, e.ipAddress]),
+      [
+        ['price-book.created', 'succeeded', ip],
+        ['price-book.edited', 'succeeded', ip],
+        ['price-book.duplicated', 'succeeded', ip],
+        ['price-book.deactivated', 'succeeded', ip],
+        ['price-book.locked', 'succeeded', ip],
+        ['price-book.archived', 'refused', ip],
+        ['price-book.unlocked', 'succeeded', ip],
+        ['price-book.archived', 'succeeded', ip],
+        ['price-book.restored', 'succeeded', ip],
+        ['price-book.archived', 'succeeded', ip],
+        ['price-book.deleted', 'succeeded', ip],
+        ['price-book.imported', 'succeeded', ip],
+        ['price-book.created', 'succeeded', ip],
+        ['account.access-changed', 'succeeded', null],
+        ['account.deactivated', 'succeeded', null],
+      ],
+    );
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('only the Admin and the Product Head see attempts outside someone’s access and IP addresses', async () => {
+  const { db, activity, pricing, admin, since } = await setup();
+  const ip = '198.51.100.7';
+  try {
+    const repository = new AccountsRepository(db as unknown as PrismaService);
+    const head = (await repository.findById('u-3'))!;
+    const assistant = (await repository.findById('u-5'))!;
+    await assert.rejects(pricing.setActive(assistant, 'PL000030', false, ip));
+    await assert.rejects(pricing.setActive(assistant, 'PL999999', false, ip));
+    await pricing.setActive(assistant, 'PL000013', false, ip);
+    await db.activityLog.create({
+      data: entryData({ actorId: 'u-5', actorRole: 'product-assistant', summary: 'older' }),
+    });
+    const [outside, missing, changed, older] = await newEntries(db, since);
+    // Stored as the person who tried sees them: a release from before these entries shows them as
+    // stored, and doesn't read the true reason. So going back to one tells them nothing either.
+    for (const [row, hiddenReason] of [
+      [outside, 'The price book exists, but it is outside their access.'],
+      [missing, 'No price book has this Price ID.'],
+    ] as const) {
+      assert.equal(row.hiddenReason, hiddenReason);
+      const { hiddenReason: _hidden, ipAddress: _ip, ...shownByOlder } = row;
+      assert.equal(shownByOlder.action, 'price-book.not-found');
+      assert.equal(shownByOlder.reason, 'Price book not found.');
+      assert.doesNotMatch(JSON.stringify(Object.values(shownByOlder).map(String)), /outside|No pr/);
+    }
+    const today = { from: since.toISOString().slice(0, 10) };
+    const isNew = (e: { occurredAt: string }) => new Date(e.occurredAt) >= since;
+
+    for (const viewer of [admin, head]) {
+      const filter = { ...today, action: 'price-book.outside-access' as const };
+      const listed = (await activity.list(viewer, filter)).entries.filter(isNew);
+      const seen = [
+        ['PL999999', 'No price book has this Price ID.'],
+        ['PL000030', 'The price book exists, but it is outside their access.'],
+      ];
+      assert.deepEqual(
+        listed.map((e) => [e.targets[0], e.reason]),
+        seen,
+      );
+      const exported = (await activity.entriesForExport(viewer, filter)).filter(isNew);
+      assert.deepEqual(
+        exported.map((e) => [e.targets[0], e.reason, e.ipAddress]),
+        seen.map((row) => [...row, ip]),
+      );
+      for (const { id } of [outside, missing, changed])
+        assert.equal((await activity.find(viewer, id.toString())).ipAddress, ip);
+      // Entries from before addresses were recorded still open, without one.
+      assert.ok(!('ipAddress' in (await activity.find(viewer, older.id.toString()))));
+    }
+
+    // The person who tried: the same two entries, which don't say that one of the books exists.
+    const listed = (await activity.list(assistant, today)).entries.filter(isNew);
+    const exported = (await activity.entriesForExport(assistant, today)).filter(isNew);
+    const opened = await Promise.all(
+      [older, changed, missing, outside].map((e) => activity.find(assistant, e.id.toString())),
+    );
+    for (const entries of [listed, exported, opened]) {
+      assert.deepEqual(
+        entries.map((e) => [e.action, e.summary, e.reason]),
+        [
+          ['auth.signed-in', 'older', null],
+          ['price-book.deactivated', changed.summary, null],
+          ['price-book.not-found', 'Deactivate price book PL999999', 'Price book not found.'],
+          ['price-book.not-found', 'Deactivate price book PL000030', 'Price book not found.'],
+        ],
+      );
+      const [, , unknown, hidden] = entries;
+      const same = { id: '', occurredAt: '', targets: [], summary: '' };
+      assert.deepEqual({ ...unknown, ...same }, { ...hidden, ...same });
+      const text = JSON.stringify(entries);
+      for (const secret of [ip, 'ipAddress', 'hiddenReason', 'outside', 'No price book'])
+        assert.ok(!text.includes(secret), 'the person who tried can see ' + secret);
+    }
+    const found = await activity.list(assistant, { ...today, action: 'price-book.not-found' });
+    assert.equal(found.entries.filter(isNew).length, 2);
+    for (const read of ['list', 'entriesForExport'] as const)
+      await assert.rejects(
+        activity[read](assistant, { action: 'price-book.outside-access' }),
+        (e: { status?: number; message?: string }) =>
+          e.status === 400 && e.message === 'Unknown action.',
+      );
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('a made-up Price ID of any characters and length is logged', async () => {
+  const { db, pricing, admin, since } = await setup();
+  try {
+    const assistant = await new AccountsRepository(db as unknown as PrismaService).findById('u-5');
+    for (const id of ['😀'.repeat(150), 'PL\uFFFE000030', 'PL\x0000030'])
+      for (const user of [assistant!, admin])
+        await assert.rejects(
+          pricing.setActive(user, id, false),
+          (e: { status?: number }) => e.status === (user === admin ? 400 : 404),
+        );
+    const targets = (await newEntries(db, since)).map((e) => e.targets[0]);
+    assert.equal(targets.length, 6);
+    assert.deepEqual(targets.slice(2), [
+      'PL\uFFFD000030',
+      'PL\uFFFD000030',
+      'PL\uFFFD00030',
+      'PL\uFFFD00030',
+    ]);
   } finally {
     await db.$disconnect();
   }

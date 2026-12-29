@@ -16,6 +16,7 @@ import {
   ActivityPerson,
   validateActivityFilter,
 } from '../../../shared/activity/activity';
+import { seesAccessAttempts } from '../../../shared/accounts/roles';
 import { manilaFileStamp } from '../../../shared/common/dates';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 import { CurrentUser } from '../auth/permissions';
@@ -75,7 +76,14 @@ export class ActivityController {
       ? (await this.activity.people(viewer)).find((p) => p.accountId === filter.account)
       : undefined;
     const accountLabel = person ? `${person.name} (${person.username})` : undefined;
-    const buffer = await activityWorkbook(entries, filter, viewer.displayName, now, accountLabel);
+    const buffer = await activityWorkbook(
+      entries,
+      filter,
+      viewer.displayName,
+      now,
+      accountLabel,
+      seesAccessAttempts(viewer.role),
+    );
     const fileName = `Activity_Log_${manilaFileStamp(now)}.xlsx`;
     await this.activity.record({
       actor: actorOf(viewer),

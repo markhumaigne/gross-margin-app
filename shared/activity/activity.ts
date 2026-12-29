@@ -5,6 +5,7 @@ import {
   Permission,
   Role,
   ROLE_LABELS,
+  seesAccessAttempts,
   teamRoles,
 } from '../accounts/roles';
 import type { UserAccount } from '../accounts/user-accounts';
@@ -53,6 +54,16 @@ export const ACTIVITY_ACTIONS = {
   'price-book.products-removed': { label: 'Removed products', group: 'Price books' },
   'price-book.prices-changed': { label: 'Changed prices', group: 'Price books' },
   'price-book.support-changed': { label: 'Changed Support', group: 'Price books' },
+  /**
+   * A Product Manager or Product Assistant aimed at a Price ID they can't open. Never stored: it is
+   * how the entry below looks to the Admin and the Product Head.
+   */
+  'price-book.outside-access': {
+    label: 'Tried a price book outside their access',
+    group: 'Price books',
+  },
+  /** The same attempt as it is stored, and as the person who tried sees it. */
+  'price-book.not-found': { label: 'Price book not found', group: 'Price books' },
   'activity.exported': { label: 'Exported activity log', group: 'Activity log' },
 } as const satisfies Record<string, { label: string; group: string }>;
 
@@ -106,6 +117,11 @@ export interface ActivitySummary {
 export interface ActivityEntry extends ActivitySummary {
   changes: ActivityChange[];
   details: Record<string, ActivityDetailValue>;
+  /**
+   * The visitor's IP address, on price book entries. Left out for viewers who may not see it, and
+   * on entries from before it was recorded.
+   */
+  ipAddress?: string;
 }
 
 export interface ActivityFilter {
@@ -189,11 +205,14 @@ const GROUP_PERMISSIONS: Partial<Record<ActivityGroup, Permission>> = {
 /**
  * The actions a viewer's action filter offers: a group only when someone whose entries they see
  * has its permission. So the Accounting Head gets no Accounts or Price books actions, and the
- * Product Head and product staff no Calculator actions.
+ * Product Head and product staff no Calculator actions. An attempt outside someone's access is
+ * offered under the name this viewer sees it by.
  */
 export function filterableActions(role: Role): ActivityAction[] {
   const seen = filterableRoles(role);
+  const unused = seesAccessAttempts(role) ? 'price-book.not-found' : 'price-book.outside-access';
   return (Object.keys(ACTIVITY_ACTIONS) as ActivityAction[]).filter((action) => {
+    if (action === unused) return false;
     const needed = GROUP_PERMISSIONS[ACTIVITY_ACTIONS[action].group];
     return !needed || seen.some((r) => hasPermission(r, needed));
   });

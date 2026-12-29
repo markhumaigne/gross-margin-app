@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import type {
@@ -25,6 +25,9 @@ import { PricingWorkspaceService } from './pricing-workspace.service';
 export type FileImportResult =
   | { fileName: string; ok: true; summary: BookImportSummary }
   | { fileName: string; ok: false; error: string };
+
+/** What came of asking the API for one price book. */
+export type OpenResult = 'opened' | 'not-found' | 'failed';
 
 /** Price books shared by all accounts, stored by the API. */
 @Injectable({ providedIn: 'root' })
@@ -75,6 +78,27 @@ export class PriceBookService {
 
   byId(id: string): PriceBook | undefined {
     return this.books().find((b) => b.id === id);
+  }
+
+  /**
+   * Asks the API for one price book, which refuses and logs a Price ID outside the person's access.
+   * Access may have changed since the list was loaded: a book taken away or given since then makes
+   * the list load again, and a listed one is brought up to date.
+   */
+  async open(id: string): Promise<OpenResult> {
+    let book: PriceBook;
+    try {
+      book = await firstValueFrom(
+        this.http.get<PriceBook>(`/api/price-books/${encodeURIComponent(id)}`),
+      );
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse) || error.status !== 404) return 'failed';
+      if (this.byId(id)) void this.workspace.reload();
+      return 'not-found';
+    }
+    if (!this.byId(id)) return (await this.workspace.reload()).ok ? 'opened' : 'failed';
+    this.workspace.replace(book);
+    return 'opened';
   }
 
   save(

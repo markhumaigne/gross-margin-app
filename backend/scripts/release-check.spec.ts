@@ -70,7 +70,7 @@ const containers: Record<ServiceName, Container> = {
     configHash: 'hash-api',
     image: 'id-api',
     user: 'node',
-    env: ['DATABASE_URL', 'AUTH_SECRET', 'PATH'],
+    env: ['DATABASE_URL', 'AUTH_SECRET', 'TRUSTED_PROXIES', 'PATH'],
     status: 'running',
     health: 'healthy',
     restart: 'unless-stopped',
@@ -251,7 +251,7 @@ test('A release check refuses an incomplete snapshot, and its report says what i
   const snapshot = parseSnapshot(server({ api: { user: '' } }));
   const report = releaseReport(snapshot, approved, reviewRelease(snapshot, approved), '2027-01-05');
   assert.match(report, /Differences from the approved release: 1\n {2}- api: runs as "root"/);
-  assert.match(report, /Settings {4}AUTH_SECRET, DATABASE_URL \(names only\)/);
+  assert.match(report, /Settings {4}AUTH_SECRET, DATABASE_URL, TRUSTED_PROXIES \(names only\)/);
   assert.match(report, new RegExp(`Release to go back to\n {2}${EARLIER}`));
 });
 

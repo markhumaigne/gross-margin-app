@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { test } from '../../../shared/testing/harness';
-import { authorize, captureActivity } from '../../test/helpers';
+import { authorize, captureActivity, storeBooks } from '../../test/helpers';
 import { createApplication } from '../create-app';
 import type { UserAccount } from '../../../shared/accounts/user-accounts';
 
@@ -74,6 +74,7 @@ test('Product Managers and Product Assistants cannot import price books', () =>
 
 test('Product Managers and Product Assistants are refused lock and unlock, and it is logged', () =>
   withApp(async (app) => {
+    storeBooks(app, { PS000015: {} });
     for (const role of ['product-manager', 'product-assistant'] as const) {
       for (const locked of [true, false]) {
         const header = authorize(app, {
@@ -112,6 +113,7 @@ test('a lock request must say locked true or false', () =>
 
 test('Product Managers and Product Assistants are refused archive, restore and delete, and it is logged', () =>
   withApp(async (app) => {
+    storeBooks(app, { PS000015: {} });
     const message = 'Only the Product Head or an Admin can archive, restore or delete price books.';
     for (const role of ['product-manager', 'product-assistant'] as const) {
       const header = authorize(app, {

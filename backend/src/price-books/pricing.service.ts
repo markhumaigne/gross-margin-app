@@ -14,9 +14,8 @@ import type { ActivityAction } from '../../../shared/activity/activity';
 import { todayInManila } from '../../../shared/common/dates';
 import {
   booksVisibleTo,
-  canOpenPriceBook,
   creatableTypes,
-  PriceBookAccess,
+  hiddenReason,
   priceBookAccess,
   pricingAccess,
 } from '../../../shared/price-books/price-access';
@@ -60,41 +59,48 @@ import { DENIED_MESSAGES } from '../auth/permissions';
 import { diffBooks } from '../database/mappers';
 import { lock, PRICING_LOCK, TX_OPTIONS } from '../database/locks';
 import { PrismaService } from '../database/prisma.service';
+import {
+  attemptEntry,
+  HiddenPriceBookException,
+  PRICE_BOOK_NOT_FOUND,
+} from './price-book-attempts';
 import { PricingRepository } from './pricing.repository';
 
 type Change = Result<{ books: PriceBook[]; book: PriceBook | null; extra: unknown }>;
 type Entry = Omit<ActivityDraft, 'actor'>;
 /**
- * Refuses (by throwing) a change the actor's access does not allow, before anything runs. It is
- * given the actor's account as read inside the transaction.
+ * Refuses (by throwing) a change the actor's access does not allow, before anything changes. It is
+ * given the actor's account and the stored books as read inside the transaction.
  */
-type AccessCheck = (access: PriceBookAccess, actor: UserAccount) => void;
+type AccessCheck = (actor: UserAccount, books: readonly PriceBook[]) => void;
 
-const NOT_FOUND = 'Price book not found.';
-
-/** A book outside someone's access answers exactly like one that does not exist. */
+/**
+ * A book outside someone's access answers exactly like one that does not exist. The sign-in guard
+ * has already refused those (see AimedAtPriceBook); this catches access that changed since.
+ */
 const mayOpen =
   (id: string): AccessCheck =>
-  (access) => {
-    if (!canOpenPriceBook(access, id)) throw new NotFoundException(NOT_FOUND);
+  (actor, books) => {
+    const reason = hiddenReason(actor, id, findBook(books, id));
+    if (reason) throw new HiddenPriceBookException(reason);
   };
 
 /** Creating needs a type grant for the new book's type (a malformed ID is refused later). */
 const mayCreate =
   (draft: PriceBookDraft): AccessCheck =>
-  (access) => {
+  (actor) => {
     const id = draft.autoId ? '' : normalizePriceId(draft.id);
     if (!draft.autoId && !PRICE_ID_PATTERN.test(id)) return;
     const prefix = draft.autoId ? (draft.autoPrefix ?? 'PL') : priceIdPrefix(id);
-    if (!creatableTypes(access).includes(prefix))
+    if (!creatableTypes(priceBookAccess(actor)).includes(prefix))
       throw new ForbiddenException(
         `You can't create ${prefix} price books. Ask your Product Head for access.`,
       );
   };
 
 /** Imports are for the Product Head and Admins (route permission); everyone else is refused. */
-const mayImport: AccessCheck = (access) => {
-  if (access.kind !== 'all')
+const mayImport: AccessCheck = (actor) => {
+  if (priceBookAccess(actor).kind !== 'all')
     throw new ForbiddenException('Only the Product Head or an Admin can import price books.');
 };
 
@@ -104,10 +110,10 @@ const mayImport: AccessCheck = (access) => {
  */
 const mayLock =
   (id: string): AccessCheck =>
-  (access, actor) => {
+  (actor, books) => {
     if (!hasPermission(actor.role, 'price-book-lock'))
       throw new ForbiddenException(DENIED_MESSAGES['price-book-lock']);
-    mayOpen(id)(access, actor);
+    mayOpen(id)(actor, books);
   };
 
 /**
@@ -116,10 +122,10 @@ const mayLock =
  */
 const mayArchive =
   (id: string): AccessCheck =>
-  (access, actor) => {
+  (actor, books) => {
     if (!mayArchiveBooks(actor))
       throw new ForbiddenException(DENIED_MESSAGES['price-book-archive']);
-    mayOpen(id)(access, actor);
+    mayOpen(id)(actor, books);
   };
 
 const mayArchiveBooks = (actor: UserAccount): boolean =>
@@ -130,14 +136,12 @@ const findBook = (books: readonly PriceBook[], id: string): PriceBook | undefine
 
 /**
  * An archived book can't be edited, activated, deactivated, duplicated or locked until it is
- * restored (409). To anyone who can't see archived books (Product Managers and Product
- * Assistants), it answers "not found" like a book that does not exist.
+ * restored (409). Product Managers and Product Assistants never get this far: `mayOpen` answers
+ * "not found", like for a book that does not exist.
  */
-function refuseIfArchived(books: readonly PriceBook[], id: string, actor: UserAccount): void {
+function refuseIfArchived(books: readonly PriceBook[], id: string): void {
   const reason = archivedReason(findBook(books, id));
-  if (!reason) return;
-  if (!mayArchiveBooks(actor)) throw new NotFoundException(NOT_FOUND);
-  throw new ConflictException(reason);
+  if (reason) throw new ConflictException(reason);
 }
 
 /**
@@ -165,6 +169,8 @@ interface Refused {
   action: ActivityAction;
   targets: string[];
   summary: string;
+  /** For a change to one book: how the log puts an attempt outside the actor's access. */
+  tried?: string;
 }
 
 const products = (book: PriceBook): string => `${count(book.entries.length)} products`;
@@ -186,6 +192,17 @@ export class PricingService {
     return this.view(viewer, await this.pricing.load());
   }
 
+  /**
+   * One book, for a page opened by its address. The sign-in guard has already refused, and logged,
+   * a Price ID outside the viewer's access; opening a book adds no entry.
+   */
+  async open(viewer: UserAccount, id: string): Promise<PriceBook> {
+    const stored = await this.pricing.find(id);
+    const [book] = booksVisibleTo(viewer, stored ? [stored] : []);
+    if (!book) throw new NotFoundException(PRICE_BOOK_NOT_FOUND);
+    return book;
+  }
+
   private view(viewer: UserAccount, snapshot: PricingSnapshot): PricingSnapshot {
     return {
       books: booksVisibleTo(viewer, snapshot.books),
@@ -193,10 +210,15 @@ export class PricingService {
     };
   }
 
-  async create(actor: UserAccount, draft: PriceBookDraft): Promise<PriceBookWriteResponse> {
+  async create(
+    actor: UserAccount,
+    draft: PriceBookDraft,
+    ipAddress: string | null = null,
+  ): Promise<PriceBookWriteResponse> {
     const id = draft.autoId ? '' : normalizePriceId(draft.id);
     const { book, pricing } = await this.write(
       actor,
+      ipAddress,
       {
         action: 'price-book.created',
         targets: id ? [id] : [],
@@ -227,13 +249,15 @@ export class PricingService {
     id: string,
     draft: PriceBookDraft,
     expectedUpdatedAt?: string,
+    ipAddress: string | null = null,
   ): Promise<PriceBookWriteResponse> {
     const { book, pricing } = await this.write(
       actor,
-      { action: 'price-book.edited', targets: [id], summary: `Price book ${id}` },
+      ipAddress,
+      { action: 'price-book.edited', targets: [id], summary: `Price book ${id}`, tried: 'Edit' },
       mayOpen(id),
-      ({ books }, current) => {
-        refuseIfArchived(books, id, current);
+      ({ books }) => {
+        refuseIfArchived(books, id);
         refuseIfLocked(books, id);
         const stored = books.find((b) => b.id === id);
         if (stored && expectedUpdatedAt !== undefined && stored.updatedAt !== expectedUpdatedAt)
@@ -257,13 +281,23 @@ export class PricingService {
     return { book: book as PriceBook, pricing };
   }
 
-  async duplicate(actor: UserAccount, id: string): Promise<PriceBookWriteResponse> {
+  async duplicate(
+    actor: UserAccount,
+    id: string,
+    ipAddress: string | null = null,
+  ): Promise<PriceBookWriteResponse> {
     const { book, pricing } = await this.write(
       actor,
-      { action: 'price-book.duplicated', targets: [id], summary: `Price book ${id}` },
+      ipAddress,
+      {
+        action: 'price-book.duplicated',
+        targets: [id],
+        summary: `Price book ${id}`,
+        tried: 'Duplicate',
+      },
       mayOpen(id),
-      ({ books }, current) => {
-        refuseIfArchived(books, id, current);
+      ({ books }) => {
+        refuseIfArchived(books, id);
         refuseIfLocked(books, id);
         const result = duplicatePriceBook(books, id, actor.displayName, new Date());
         return result.ok ? { ok: true, value: { ...result.value, extra: null } } : result;
@@ -293,14 +327,21 @@ export class PricingService {
     actor: UserAccount,
     id: string,
     active: boolean,
+    ipAddress: string | null = null,
   ): Promise<PriceBookWriteResponse> {
     const action = active ? 'price-book.activated' : 'price-book.deactivated';
     const { book, pricing } = await this.write(
       actor,
-      { action, targets: [id], summary: `Price book ${id}` },
+      ipAddress,
+      {
+        action,
+        targets: [id],
+        summary: `Price book ${id}`,
+        tried: active ? 'Activate' : 'Deactivate',
+      },
       mayOpen(id),
-      ({ books }, current) => {
-        refuseIfArchived(books, id, current);
+      ({ books }) => {
+        refuseIfArchived(books, id);
         refuseIfLocked(books, id);
         const result = setPriceBookActive(books, id, active, actor.displayName, new Date());
         if (!result.ok) return result;
@@ -331,14 +372,21 @@ export class PricingService {
     actor: UserAccount,
     id: string,
     locked: boolean,
+    ipAddress: string | null = null,
   ): Promise<PriceBookWriteResponse> {
     const action = locked ? 'price-book.locked' : 'price-book.unlocked';
     const { book, pricing } = await this.write(
       actor,
-      { action, targets: [id], summary: `Price book ${id}` },
+      ipAddress,
+      {
+        action,
+        targets: [id],
+        summary: `Price book ${id}`,
+        tried: locked ? 'Lock' : 'Unlock',
+      },
       mayLock(id),
-      ({ books }, current) => {
-        refuseIfArchived(books, id, current);
+      ({ books }) => {
+        refuseIfArchived(books, id);
         const result = setPriceBookLocked(books, id, locked, actor.displayName, new Date());
         if (!result.ok) return result;
         const changed = result.value.find((b) => b.id === id) as PriceBook;
@@ -370,11 +418,18 @@ export class PricingService {
     actor: UserAccount,
     id: string,
     archived: boolean,
+    ipAddress: string | null = null,
   ): Promise<PriceBookWriteResponse> {
     const action = archived ? 'price-book.archived' : 'price-book.restored';
     const { book, pricing } = await this.write(
       actor,
-      { action, targets: [id], summary: `Price book ${id}` },
+      ipAddress,
+      {
+        action,
+        targets: [id],
+        summary: `Price book ${id}`,
+        tried: archived ? 'Archive' : 'Restore',
+      },
       mayArchive(id),
       ({ books }) => {
         if (archived) refuseIfLocked(books, id);
@@ -405,10 +460,20 @@ export class PricingService {
    * Deletes an archived book for good (a book that isn't archived is refused: archive it first).
    * Only the Product Head and Admins.
    */
-  async remove(actor: UserAccount, id: string): Promise<PricingSnapshot> {
+  async remove(
+    actor: UserAccount,
+    id: string,
+    ipAddress: string | null = null,
+  ): Promise<PricingSnapshot> {
     const { pricing } = await this.write(
       actor,
-      { action: 'price-book.deleted', targets: [id], summary: `Price book ${id}` },
+      ipAddress,
+      {
+        action: 'price-book.deleted',
+        targets: [id],
+        summary: `Price book ${id}`,
+        tried: 'Delete',
+      },
       mayArchive(id),
       ({ books }) => {
         refuseIfLocked(books, id);
@@ -437,10 +502,12 @@ export class PricingService {
     actor: UserAccount,
     fileName: string,
     parsed: ZenposPriceBook,
+    ipAddress: string | null = null,
   ): Promise<PriceBookImportResponse> {
     const now = new Date();
     const { extra, pricing } = await this.write(
       actor,
+      ipAddress,
       {
         action: 'price-book.imported',
         targets: [parsed.priceId, fileName],
@@ -499,10 +566,11 @@ export class PricingService {
    * read again inside the transaction (account changes take the same lock), so access revoked
    * after the request was authorized still applies. A Product Manager's or Product Assistant's new
    * book (`grantsNewBook`) joins their access. A refusal (access, domain rule or a stale save)
-   * changes nothing and is logged on its own.
+   * changes nothing and is logged on its own. The price book entries carry the visitor's address.
    */
   private async write(
     actor: UserAccount,
+    ipAddress: string | null,
     refused: Refused,
     check: AccessCheck,
     /** Given the stored books and the actor's account as read inside the transaction. */
@@ -514,12 +582,14 @@ export class PricingService {
       return await this.prisma.$transaction(async (tx) => {
         await lock(tx, PRICING_LOCK);
         let current = (await this.accounts.findById(actor.id, tx)) ?? actor;
-        check(priceBookAccess(current), current);
         const before = await this.pricing.load(tx);
+        check(current, before.books);
         const result = change(before, current);
         if (!result.ok) throw new BadRequestException(result.error);
         await this.pricing.write(tx, diffBooks(before.books, result.value.books));
-        const entries = describe(before.books, result.value.book, result.value.extra);
+        const entries: Entry[] = describe(before.books, result.value.book, result.value.extra).map(
+          (entry) => ({ ...entry, ipAddress }),
+        );
         const book = result.value.book;
         if (grantsNewBook && book && isProductStaff(current.role)) {
           await this.accounts.addBookGrant(tx, current.id, book.id);
@@ -542,12 +612,24 @@ export class PricingService {
         };
       }, TX_OPTIONS);
     } catch (error) {
-      if (error instanceof HttpException && error.getStatus() < 500)
+      const { tried, ...entry } = refused;
+      if (error instanceof HiddenPriceBookException && tried)
+        await this.activity.record(
+          attemptEntry({
+            actor: actorOf(actor),
+            tried,
+            priceId: entry.targets[0],
+            hiddenReason: error.reason,
+            ipAddress,
+          }),
+        );
+      else if (error instanceof HttpException && error.getStatus() < 500)
         await this.activity.record({
-          ...refused,
+          ...entry,
           actor: actorOf(actor),
           result: 'refused',
           reason: error.message,
+          ipAddress,
         });
       throw error;
     }

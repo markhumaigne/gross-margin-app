@@ -32,7 +32,9 @@ export class LoginComponent {
       this.error.set(result.error);
       return;
     }
-    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    const asked = this.route.snapshot.queryParamMap.get('returnUrl');
+    // The next person on a shared tab starts on their own home page, not where the last one was.
+    const returnUrl = asked && this.auth.isSomeoneElsesPage(asked) ? null : asked;
     void this.router.navigateByUrl(safeReturnUrl(returnUrl, result.value.role));
   }
 }

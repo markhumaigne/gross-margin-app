@@ -58,6 +58,26 @@ export function canOpenPriceBook(access: PriceBookAccess, priceId: string): bool
   return access.types.some((t) => t === prefixOf(id)) || access.priceIds.some((p) => p === id);
 }
 
+/**
+ * Why a Product Manager or Product Assistant can't open a Price ID, or null when they can. `book`
+ * is the stored price book with that Price ID, if there is one. This is for the activity log: the
+ * person gets the same "Price book not found." for every reason.
+ */
+export function hiddenReason(
+  user: Holder,
+  priceId: string,
+  book: { archivedAt: unknown } | null | undefined,
+): string | null {
+  const access = priceBookAccess(user);
+  if (access.kind === 'all') return null;
+  if (!book) return 'No price book has this Price ID.';
+  if (!canOpenPriceBook(access, priceId))
+    return 'The price book exists, but it is outside their access.';
+  if (book.archivedAt)
+    return 'The price book is archived, so only the Product Head and Admins can open it.';
+  return null;
+}
+
 /** Creating a new book needs a type grant: a single Price ID grant only covers that book. */
 export function creatableTypes(access: PriceBookAccess): PriceIdPrefix[] {
   return PRICE_TYPES.filter((t) => access.kind === 'all' || access.types.includes(t));
