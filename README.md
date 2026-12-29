@@ -196,14 +196,14 @@ On the server (Docker with Compose v2):
 
    This is `db:setup` (see **Database setup**) inside the API container: type the password twice, or press Enter to have one generated and shown once. Running it again changes nothing. If the database already has accounts, for example the demo accounts, see **Demo accounts in an existing installation**.
 
-After that, each merge to `main` updates the server by itself once **Automatic deploys** (below) is set up. To update by hand, run `git pull` and `docker compose up -d --build` in `deploy/`. Images built on the server have no build record, so **Checking the running release** reports them. To read the API's log, run `docker compose logs -f api`.
+After that, update the server as in **Deploying a release** (below), with the images GitHub builds. Images built on the server have no build record, so **Checking the running release** reports them. To read the API's log, run `docker compose logs -f api`.
 
 - **One API only.** Export signatures use a key held in the API's memory, so after a restart or an update people must calculate again before downloading. Sign-in pauses are kept there too, and a restart clears them.
 - **HTTPS and security headers.** Plain HTTP only redirects to HTTPS. nginx (`deploy/nginx.conf`) adds the same security headers to every response (see **Checking the public edge**).
 - **Sign-in limits.** nginx in `web` limits sign-in requests per visitor address, on top of the API's pause per username (see **Sign-in limits**). It takes the visitor's address from the `X-Forwarded-For` that Traefik sets, so its access log shows real visitors too, and the API records it on price book entries of the activity log. `TRUSTED_PROXIES` in `deploy/compose.yaml` tells the API to believe the last address in that header, the one nginx adds; an address the browser sends comes before it and is ignored. Set it to the number of proxies if you put another one between nginx and the API. Traefik itself is not changed.
 - **Request size limits.** nginx (`deploy/nginx.conf`) allows each kind of request a little more than the API does (see **Request size limits** under **Limits and data handling**), so the API is the one that refuses, with a message saying what to do. Anything larger nginx refuses itself with a general JSON message. When you change a limit in `backend/src/requests/request-limits.ts`, change the matching `client_max_body_size` too.
 - **Memory.** The API may use at most `API_MEMORY_LIMIT` (default 768 MB), so a large report can't take memory from other services on the server. The API processes one workbook at a time within a budget it takes from that limit, and refuses a workbook that doesn't fit with a message saying how to split it (see **Workbook memory** under **Limits and data handling**). Measured peaks while calculating and exporting: about 620 MB for a 22,000-row Sales Report and about 900 MB for 31,000 rows. So with the default, reports up to about 22,000 rows work, and with 1 GB (`1g`) up to about 31,000. Raise the limit only if the server has that much memory free beside everything else it runs.
-- **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. Automatic deploys build on GitHub instead. To update by hand on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
+- **Building takes memory.** `docker compose up --build` installs the dependencies and builds Angular on the server. **Deploying a release** uses images built on GitHub instead. To build on a small server shared with other services, check `free -h` first, or build on another machine and copy the images over:
 
   ```bash
   # on the other machine, in deploy/ with a filled-in .env
@@ -216,50 +216,48 @@ After that, each merge to `main` updates the server by itself once **Automatic d
 
 - **No demo accounts.** The server never adds demo accounts: Compose only applies migrations, and `db:setup` creates a single Admin. Never run `db:seed:demo` against a database a public site uses: the demo passwords are published in this README. If that database had them before, see **Demo accounts in an existing installation**.
 
-### Automatic deploys
+### Deploying a release
 
-`.github/workflows/deploy.yml` (**Test and deploy** in the repository's Actions tab):
+Merging to `main` doesn't change the site. GitHub tests the merge and builds its images, then a person deploys them over SSH. GitHub has no access to the server.
 
-- **On every pull request:** it runs `npm test`, opens the production build at the sign-in page in Chrome (`npm run test:build`), and builds the three images, to check they still build. Nothing is deployed.
-- **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Then it signs in to the server over SSH and runs `deploy/update-server.sh` there:
-  1. pull the three images of the merged commit
-  2. put the clone at the same commit, so `compose.yaml` belongs to those images
-  3. `docker compose up -d`, which runs `migrate` first, then waits for a healthy `api` before starting `web`
-  4. add the commit and the images' digests to `deploy/releases.log` on the server
-  5. remove this app's old images from the server; the registry keeps every release
+`.github/workflows/deploy.yml` (**Test and build** in the repository's Actions tab):
 
-If the tests, the sign-in page or a build fail, the server isn't touched. If `migrate` fails or the API doesn't become healthy, the run fails and shows why. Merges deploy one at a time, in order.
+- **On every pull request:** it runs `npm test`, opens the production build at the sign-in page in Chrome (`npm run test:build`), and builds the three images, to check they still build.
+- **On every merge to `main`:** it does the same, then pushes the images to GitHub's container registry (`ghcr.io/markhumaigne/gross-margin-app-migrate`, `-api`, `-web`). Only one merge waits at a time: merging several quickly cancels the ones in between, and a cancelled commit has no images to deploy or go back to.
 
-Every deploy restarts the API. The site is unavailable for up to a minute, and anyone in the middle of a calculation has to calculate again before downloading. Merge when nobody is working on a report. New migrations run against the live database as soon as the pull request is merged.
+**To deploy the newest `main`:**
 
-**Set up once:**
-
-1. **Make a key just for deploys**, on your own computer:
+1. In the Actions tab, wait until the merge's **Test and build** run is green.
+2. Sign in to the server over SSH, with the account that runs the app. It must be able to run `docker` without `sudo` (be in the `docker` group). If the server only accepts SSH through Google's Identity-Aware Proxy (IAP), open a tunnel first and leave its window open:
 
    ```bash
-   ssh-keygen -t ed25519 -N "" -C "gross-margin-app deploy" -f gross-margin-deploy
+   gcloud compute start-iap-tunnel <VM> 22 --local-host-port=localhost:2222 --zone=<zone> --project=<project ID>
    ```
 
-   Add the contents of `gross-margin-deploy.pub` as a new line in `~/.ssh/authorized_keys` of the server account that runs the app. That account must be able to run `docker` without `sudo` (be in the `docker` group) and `git pull` in the clone.
+   Then, in a second window: `ssh -p 2222 <user>@localhost`.
 
-2. **Add the repository secrets** (GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret):
+3. On the server, in the clone's `deploy/` folder:
 
-   | Secret               | Value                                                                                    |
-   | -------------------- | ---------------------------------------------------------------------------------------- |
-   | `DEPLOY_HOST`        | The server's address, e.g. `203.0.113.10`                                                |
-   | `DEPLOY_USER`        | The server account from step 1                                                           |
-   | `DEPLOY_PATH`        | The clone's `deploy` folder on the server, e.g. `/home/<user>/gross-margin-app/deploy`   |
-   | `DEPLOY_SSH_KEY`     | The whole contents of `gross-margin-deploy` (the private key, without `.pub`)            |
-   | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan <server address>`, so GitHub can tell it's your server        |
-   | `DEPLOY_PORT`        | Only if SSH doesn't use port 22                                                          |
+   ```bash
+   git fetch
+   git show origin/main:deploy/update-server.sh | DEPLOY_PATH="$PWD" RELEASE=$(git rev-parse origin/main) bash -s
+   ```
 
-   With the GitHub CLI, from the folder holding the key: `gh secret set DEPLOY_SSH_KEY < gross-margin-deploy` and `ssh-keyscan <server address> | gh secret set DEPLOY_KNOWN_HOSTS`. Then delete the private key file from your computer: GitHub keeps the only copy it needs.
+4. Check the site: `https://<domain>/api/health`, and sign in.
 
-3. **GitHub must reach the server over SSH**: the server's SSH port has to be open to the internet. If it only accepts connections from certain addresses, automatic deploys won't work.
+`deploy/update-server.sh` does this on the server:
 
-After the first automatic deploy, remove the images the server built before: `docker image rm gross-margin-app/migrate gross-margin-app/api gross-margin-app/web`.
+1. pull the release's three images
+2. put the clone at the same commit, so `compose.yaml` belongs to those images
+3. `docker compose up -d`, which runs `migrate` first, then waits for a healthy `api` before starting `web`
+4. add the commit and the images' digests to `deploy/releases.log`
+5. remove this app's old images from the server; the registry keeps every release
 
-**Deploy again** without a new merge: Actions → **Test and deploy** → **Run workflow** on `main`. Each commit is built once, so this deploys the same images again. For new ones with the current base images, merge an empty commit (**Security review of a release**, step 4).
+If an image is missing, for example because the run hasn't finished, it stops and the site keeps running as it is. If `migrate` fails or the API doesn't become healthy, it stops with an error. A second deploy waits for the first.
+
+Every deploy restarts the API. The site is unavailable for up to a minute, and anyone in the middle of a calculation has to calculate again before downloading. Deploy when nobody is working on a report. New migrations run against the live database during the deploy.
+
+Each commit is built once, so deploying it again uses the same images. For new ones with the current base images, merge an empty commit (**Security review of a release**, step 4). If the server built its own images before, remove them after its first deploy: `docker image rm gross-margin-app/migrate gross-margin-app/api gross-margin-app/web`.
 
 ### Going back to an earlier release
 
@@ -267,10 +265,16 @@ This puts an earlier release's own images back, with its `compose.yaml`. Nothing
 
 **Rollback owner:** [markhumaigne](https://github.com/markhumaigne), who owns the repository and the server. The owner decides to go back, does it, and checks the result.
 
-1. Find the release: `tail deploy/releases.log` on the server lists the releases that started, newest last. Take the one that ran before the release you are removing. The repository's **Deployments** page (production) has the older ones. Copy the full commit.
-2. On GitHub: Actions → **Test and deploy** → **Run workflow** on `main`, and paste the commit in the release field. If a deploy is still running, cancel it first: they run one at a time. What it already started on the server can go on for a while, and going back waits for it, up to 10 minutes.
+1. Find the release: `tail deploy/releases.log` on the server lists the releases that started, newest last. Take the one that ran before the release you are removing. Copy the full commit.
+2. On the server, in `deploy/`, run the same script with that commit. If a deploy is still running, it waits for it, up to 10 minutes.
+
+   ```bash
+   git fetch
+   git show origin/main:deploy/update-server.sh | DEPLOY_PATH="$PWD" RELEASE=<full commit> bash -s
+   ```
+
 3. Check the site: `https://<domain>/api/health`, sign in, and one calculation. Then check out that commit and do **Checking the running release** (below). If that commit is from before `release:verify` existed, compare the digests in `releases.log` instead.
-4. Revert the pull request that caused it before merging anything else: the next merge deploys the newest `main` again.
+4. Revert the pull request that caused it before deploying anything else: the next deploy puts the newest `main` back.
 
 **If a migration failed**, the site is down and every release stops at `migrate`, the earlier one too, until Prisma is told that the migration was undone. Before step 2, on the server in `deploy/`:
 
@@ -282,20 +286,13 @@ This puts an earlier release's own images back, with its `compose.yaml`. Nothing
    docker compose run --rm --no-deps migrate ../node_modules/.bin/prisma migrate resolve --rolled-back <migration name>
    ```
 
-If GitHub can't deploy, do it on the server, in `deploy/`:
-
-```bash
-git fetch
-git show origin/main:deploy/update-server.sh | DEPLOY_PATH="$PWD" RELEASE=<full commit> bash -s
-```
-
 - **Migrations are not undone.** The earlier release runs on the newer tables. That works while migrations only add things. Before merging one that removes or renames something the running release uses, plan how to go back.
 - **`deploy/.env` is not part of a release.** If a setting changed too, restore it by hand.
 - **Don't delete the images** of releases you may go back to from the repository's Packages.
 
 **Rehearse it** with Actions → **Rollback drill** → **Run workflow**, or `bash deploy/rollback-drill.sh` on a Linux computer with Docker. Never run it on the server. With the real update script and the released images, a new clone and a throwaway database, it deploys a release, deploys the one after it and goes back. Each time it checks the images, `compose.yaml`, the migrations, the health check and signing in. It checks too that a second deploy waits for the first, that a container left by hand doesn't matter, and that the steps for a failed migration work. It also runs on every pull request that changes `deploy/`. It uses published releases, so it can't cover a migration that isn't merged yet.
 
-To undo the code as well, use the pull request's **Revert** button and merge the revert. That builds and deploys new images.
+To undo the code as well, use the pull request's **Revert** button and merge the revert. That builds new images, to deploy as usual.
 
 ### Checking the running release
 
@@ -307,7 +304,7 @@ git pull
 npm run release:verify -- <user>@<server> /home/<user>/gross-margin-app/deploy
 ```
 
-This needs SSH access to the server, and Docker's command line on your computer, but not a running Docker there. It runs `deploy/release-snapshot.sh` on the server, which only reads. Of settings it reads the names, not the values. It checks that:
+This needs SSH access to the server, and Docker's command line on your computer, but not a running Docker there. With SSH only through IAP, open the tunnel first (**Deploying a release**, step 2), add a `Host` to `~/.ssh/config` with `HostName localhost`, `Port 2222`, the `User` and the `IdentityFile`, and give that `Host` instead of `<user>@<server>`. It runs `deploy/release-snapshot.sh` on the server, which only reads. Of settings it reads the names, not the values. It checks that:
 
 - **the images** of `migrate`, `api` and `web` have the digests in the registry, and their build records name this commit
 - **the settings** are what `compose.yaml` and `deploy/.env` say now (Docker compares a hash, so no value is shown), and each container gets only the ones it needs
@@ -323,7 +320,7 @@ The exit code is 0 when nothing differs. Fix each difference, or approve it as a
 
 Once a month, and after a release that changes a package or a base image, compare what is deployed with current security advisories. Dependabot opens the month's update pull requests as the reminder (`.github/dependabot.yml`).
 
-1. When the release's **Test and deploy** run has finished, check out that commit and collect its components. This needs Docker's command line, but not a running Docker:
+1. When the release's **Test and build** run has finished, check out that commit and collect its components. This needs Docker's command line, but not a running Docker:
 
    ```powershell
    git switch main

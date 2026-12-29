@@ -1,8 +1,8 @@
 # Runs the app behind a Traefik that already runs on the server (for example the one in front of n8n).
 # Only the web container joins Traefik's network; the API is reachable only from the web container.
 # Fill in deploy/.env (see .env.example), then from this folder: docker compose up -d --build
-# After that, each merge to main updates the server: the images are built on GitHub and pulled here
-# (.github/workflows/deploy.yml). See "Deploying with Docker" and "Automatic deploys" in the README.
+# After that, GitHub builds the images of each merge to main, and update-server.sh puts them here. See
+# "Deploying with Docker" and "Deploying a release" in the README.
 
 name: gross-margin-app
 

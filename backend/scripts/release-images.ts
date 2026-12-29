@@ -29,6 +29,6 @@ export function inspectImage(name: string, commit: string, format: string): stri
   return output(
     'docker',
     ['buildx', 'imagetools', 'inspect', ref, '--format', format],
-    `Could not read ${ref}. Is this commit released (its "Test and deploy" run on main finished)?`,
+    `Could not read ${ref}. Is this commit released (its "Test and build" run on main finished)?`,
   );
 }
