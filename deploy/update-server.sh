@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Puts one release of main on the server: a new one, or an earlier one to go back to. The deploy
-# workflow (.github/workflows/deploy.yml) sends this over SSH, preceded by:
+# Puts one release of main on the server: a new one, or an earlier one to go back to. Run it on the
+# server, over SSH (README, "Deploying a release"), with:
 #   DEPLOY_PATH     the deploy/ folder of the server's clone (or the clone itself)
 #   RELEASE         the release's full commit on main
-#   REGISTRY_USER   who ran the workflow
-#   REGISTRY_TOKEN  the run's token: it can only read the images, and only while the run lasts
 #   DEPLOY_WAIT     how many seconds to wait for a deploy that is still running (600)
-# Without a token it pulls without signing in, which works while the images are public.
+# The images are public, so it pulls them without signing in. If they ever aren't, also set:
+#   REGISTRY_USER   a GitHub username
+#   REGISTRY_TOKEN  that user's token, which only needs to read the images
 set -euo pipefail
 
 SOURCE=https://github.com/markhumaigne/gross-margin-app
@@ -23,8 +23,8 @@ main() {
   cd "$DEPLOY_PATH"
   if [ ! -f compose.yaml ] && [ -f deploy/compose.yaml ]; then cd deploy; fi
 
-  # One deploy at a time. Cancelling a run on GitHub doesn't stop what it started here, and the
-  # commands below hold the lock too, so it is free only when all of them have ended.
+  # One deploy at a time. The commands below hold the lock too, so it is free only when all of them
+  # have ended, even if the SSH connection drops.
   exec 9>"$(git rev-parse --git-dir)/deploy.lock"
   if ! flock --nonblock 9; then
     echo 'Waiting for the deploy that is still running on the server.'
@@ -64,7 +64,7 @@ main() {
   # Nothing is built here: the server is small, and the images were built on GitHub.
   if ! docker compose up -d --no-build; then
     # Prisma then refuses every release, the earlier one included. Its log names the database's
-    # address and this output is public, so it isn't shown here.
+    # address, so it isn't shown here.
     if [[ "$(docker compose logs migrate 2>&1)" =~ P30(09|18) ]]; then
       echo 'A migration failed, which stops every release. See "If a migration failed" in the README.' >&2
     fi
